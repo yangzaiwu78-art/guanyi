@@ -1,0 +1,34 @@
+{
+  "name": "yijing-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "易经命理 App：排盘引擎 + 后端 API + 网页端 + 管理后台 + 移动端（Expo）",
+  "workspaces": [
+    "packages/*",
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test packages/engine/test/*.test.ts apps/server/test/*.test.ts",
+    "test:engine": "tsx --test packages/engine/test/*.test.ts",
+    "build:web": "node apps/web/build.mjs",
+    "dev:server": "tsx watch apps/server/src/main.ts",
+    "start": "tsx apps/server/src/main.ts",
+    "build:server": "esbuild apps/server/src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server.mjs --external:node:*",
+    "e2e": "node apps/web/e2e/run.mjs",
+    "dev": "node apps/web/build.mjs && tsx watch apps/server/src/main.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.25.0",
+    "playwright": "^1.49.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
+}

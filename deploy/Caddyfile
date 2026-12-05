@@ -1,0 +1,12 @@
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:8787 {
+		# 解读与追问是流式输出，关闭缓冲
+		flush_interval -1
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}

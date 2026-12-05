@@ -1,0 +1,10 @@
+{
+  "name": "@yijing/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@yijing/engine": "*",
+    "@yijing/client": "*"
+  }
+}

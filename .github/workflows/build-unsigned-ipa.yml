@@ -1,0 +1,59 @@
+# 构建「未签名」iOS IPA：不需要 Apple 开发者账号、不上架。
+# 在 GitHub 的 macOS  runner 上用 Xcode 关闭签名编译，再把 .app 打成 .ipa。
+# 得到的 IPA 不能直接装机，需要 Camila 在自己的电脑上用 Sideloadly / AltStore
+# 以个人 Apple ID（免费）签名后侧载到 iPhone，签名 7 天到期需重签一次。
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install mobile dependencies
+        working-directory: apps/mobile
+        run: npm install --no-audit --no-fund
+
+      - name: Expo prebuild (iOS)
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install CocoaPods dependencies
+        working-directory: apps/mobile/ios
+        run: pod install
+
+      - name: Build unsigned .app (Release, iphoneos)
+        working-directory: apps/mobile
+        run: |
+          WS=$(ls ios/*.xcworkspace | head -1)
+          SCHEME=$(xcodebuild -list -workspace "$WS" -json | python3 -c "import json,sys; print(json.load(sys.stdin)['workspace']['schemes'][0])")
+          echo "workspace=$WS scheme=$SCHEME"
+          xcodebuild \
+            -workspace "$WS" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: apps/mobile
+        run: |
+          APP=$(ls -d build/Build/Products/Release-iphoneos/*.app | head -1)
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry guanyi-unsigned.ipa Payload
+          ls -lh guanyi-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guanyi-unsigned-ipa
+          path: apps/mobile/guanyi-unsigned.ipa

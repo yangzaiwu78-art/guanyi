@@ -1,0 +1,44 @@
+# 一键部署：应用 + Caddy（自动申请 HTTPS 证书）
+# 用法：cd deploy && cp ../.env.example .env（修改其中的值）&& DOMAIN=你的域名 docker compose up -d
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - PORT=8787
+      - DATA_DIR=/app/data
+    volumes:
+      - ./data:/app/data
+    expose:
+      - "8787"
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      - DOMAIN=${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+  backup:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - DATA_DIR=/app/data
+      - BACKUP_DIR=/backups
+      - BACKUP_KEEP=14
+    volumes:
+      - ./data:/app/data
+      - ./backups:/backups
+    # 每天备份一次数据库与上传文件，保留最近 14 份
+    command: ["sh", "-c", "while true; do node scripts/backup.mjs; sleep 86400; done"]
+volumes:
+  caddy_data:
+  caddy_config:

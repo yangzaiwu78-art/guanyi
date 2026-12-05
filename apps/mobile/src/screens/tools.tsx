@@ -1,0 +1,442 @@
+// 工具：档案、合婚、起名、风水（手机罗盘）、相学（拍照）、记录、我的
+import React, { useEffect, useState } from 'react';
+import { Alert, Image, Pressable, Text, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
+import * as Location from 'expo-location';
+import { SHICHEN_OPTIONS } from '@yijing/engine';
+import { LuopanView } from '../luopan';
+import { LANG_LABEL, type Lang } from '@yijing/client';
+import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad } from '../core';
+import { InsightCards } from '../insight';
+import { ReminderCard } from '../reminders';
+
+export function ToolsScreen({ navigation }: any) {
+  const items: [string, string, string][] = [['Ziwei', '紫微斗数', '十二宫、主星、四化与大限'], ['Hehun', '合婚 · 配对', '两人的五行与夫妻宫'], ['Naming', '起名改名', '按喜用神与五格起名'], ['Fengshui', '风水看图', '户型、实景、罗盘坐向'], ['Xiang', '手相面相', '拍照识别后逐项确认'], ['Profiles', '命主档案', '命主信息'], ['Records', '我的记录', '卦例、报告与批注']];
+  const { t } = useApp();
+  return (
+    <Screen title="工具">
+      {items.map(([r, l, d]) => <Pressable key={r} onPress={() => navigation.navigate(r)}><Card><H>{t(l)}</H><P soft small>{t(d)}</P></Card></Pressable>)}
+    </Screen>
+  );
+}
+
+const CITIES: [string, number, string][] = [['北京', 116.4, 'Asia/Shanghai'], ['上海', 121.47, 'Asia/Shanghai'], ['广州', 113.26, 'Asia/Shanghai'], ['深圳', 114.06, 'Asia/Shanghai'], ['香港', 114.17, 'Asia/Hong_Kong'], ['澳门', 113.54, 'Asia/Macau'], ['台北', 121.56, 'Asia/Taipei'], ['新加坡', 103.82, 'Asia/Singapore'], ['吉隆坡', 101.69, 'Asia/Kuala_Lumpur'], ['曼谷', 100.5, 'Asia/Bangkok'], ['雅加达', 106.85, 'Asia/Jakarta'], ['马尼拉', 120.98, 'Asia/Manila']];
+
+export function ProfilesScreen({ route }: any) {
+  const { t, profiles, refreshProfiles } = useApp();
+  const [editing, setEditing] = useState<any>(route?.params?.create ? {} : null);
+  const [f, setF] = useState<any>({});
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (!editing) return;
+    const b = editing.birth || {};
+    setF({ name: editing.name || '', relation: editing.relation || '本人', gender: editing.gender || 'male', calendar: b.calendar || 'solar', y: String(b.year || ''), m: String(b.month || ''), d: String(b.day || ''), time: b.hour !== undefined && !b.hourUnknown ? `${b.hour}:${String(b.minute || 0).padStart(2, '0')}` : '', timeMode: typeof b.shichen === 'number' ? 'shichen' : b.hourUnknown ? 'unknown' : 'exact', shichen: typeof b.shichen === 'number' ? String(b.shichen) : '', city: b.placeName || '', leap: !!b.leap, consent: !!editing.id });
+  }, [editing]);
+  const save = async () => {
+    setErr('');
+    if (f.relation !== '本人' && !f.consent) { setErr(t('为他人建档前，请确认已获得对方同意')); return; }
+    const city = CITIES.find((x) => x[0] === f.city);
+    const [hh, mm] = f.timeMode === 'exact' && f.time ? f.time.split(':').map(Number) : [undefined, undefined];
+    const body = { name: f.name, relation: f.relation, gender: f.gender, birth: { calendar: f.calendar, year: Number(f.y), month: Number(f.m), day: Number(f.d), leap: f.leap, hour: hh, minute: mm, hourUnknown: f.timeMode === 'unknown' || (f.timeMode === 'exact' && !f.time), shichen: f.timeMode === 'shichen' && f.shichen !== '' ? Number(f.shichen) : undefined, timezone: city?.[2] || 'Asia/Shanghai', longitude: city?.[1], placeName: f.city || undefined } };
+    try { if (editing.id) await api.put(`/api/profiles/${editing.id}`, body); else await api.post('/api/profiles', body); await refreshProfiles(); setEditing(null); } catch (e) { setErr((e as Error).message); }
+  };
+  return (
+    <Screen title="档案" sub="命主信息">
+      {editing ? (
+        <Card>
+          <Field label="称呼" value={f.name} onChangeText={(v) => setF({ ...f, name: v })} maxLength={30} />
+          <Choice label="关系" value={f.relation} options={['本人', '伴侣', '子女', '父母', '亲友', '客户'].map((x) => ({ v: x, l: t(x) }))} onChange={(v) => setF({ ...f, relation: v })} />
+          <Seg value={f.gender || 'male'} options={[['male', '男'], ['female', '女']]} onChange={(v) => setF({ ...f, gender: v })} />
+          <Seg value={f.calendar || 'solar'} options={[['solar', '公历'], ['lunar', '农历']]} onChange={(v) => setF({ ...f, calendar: v })} />
+          <View style={{ flexDirection: 'row' }}>
+            {[['y', '年份'], ['m', '月份'], ['d', '日期']].map(([k, l]) => <View key={k} style={{ flex: 1, marginRight: 6 }}><Field label={l} keyboardType="number-pad" value={f[k]} onChangeText={(v) => setF({ ...f, [k]: v })} /></View>)}
+          </View>
+          {f.calendar === 'lunar' && <Choice label="闰月" value={f.leap ? '1' : '0'} options={[{ v: '0', l: t('否') }, { v: '1', l: t('是') }]} onChange={(v) => setF({ ...f, leap: v === '1' })} />}
+          <Seg value={f.timeMode || 'exact'} options={[['exact', '精确时间'], ['shichen', '选择时段'], ['unknown', '时辰不详']]} onChange={(v) => setF({ ...f, timeMode: v })} />
+          {(f.timeMode || 'exact') === 'exact' && <Field label="出生时间" placeholder="HH:MM" value={f.time} onChangeText={(v) => setF({ ...f, time: v })} />}
+          {f.timeMode === 'shichen' && <Choice label="时段" value={f.shichen} options={SHICHEN_OPTIONS.map((o, i) => ({ v: String(i), l: t(o) }))} onChange={(v) => setF({ ...f, shichen: v })} />}
+          <Choice label="出生地" value={f.city} options={CITIES.map((x) => ({ v: x[0], l: t(x[0]) }))} onChange={(v) => setF({ ...f, city: v })} />
+          {f.relation !== '本人' && <Choice label="我已获得对方同意保存其出生信息" value={f.consent ? '1' : '0'} options={[{ v: '1', l: t('是') }, { v: '0', l: t('否') }]} onChange={(v) => setF({ ...f, consent: v === '1' })} />}
+          <Err msg={err} />
+          <View style={styles.row}><Btn primary title={editing.id ? '保存档案' : '创建档案'} onPress={save} /><Btn title="取消" onPress={() => setEditing(null)} /></View>
+        </Card>
+      ) : <Btn primary title="新建档案" onPress={() => setEditing({})} />}
+      {profiles.map((p) => (
+        <Card key={p.id}>
+          <H>{p.name} <Text style={{ fontSize: 13 }}>{t(p.relation)}</Text></H>
+          <P small soft>{p.birth.calendar === 'lunar' ? t('农历') : t('公历')} {p.birth.year}-{p.birth.month}-{p.birth.day} {typeof p.birth.shichen === 'number' ? t(SHICHEN_OPTIONS[p.birth.shichen]) : p.birth.hourUnknown ? t('时辰不详') : `${p.birth.hour}:${String(p.birth.minute || 0).padStart(2, '0')}`} {p.birth.placeName || ''}</P>
+          <View style={styles.row}><Btn small title="编辑" onPress={() => setEditing(p)} /><Btn small title="删除" onPress={() => Alert.alert(t('删除'), p.name, [{ text: t('取消') }, { text: t('删除'), style: 'destructive', onPress: async () => { await api.del(`/api/profiles/${p.id}`); refreshProfiles(); } }])} /></View>
+        </Card>
+      ))}
+    </Screen>
+  );
+}
+
+export function HehunScreen() {
+  const { t } = useApp();
+  const [a, setA] = useState('');
+  const [b, setB] = useState('');
+  const [mode, setMode] = useState<'auto' | 'couple' | 'partner'>('auto');
+  const [rec, setRec] = useState<any>(null);
+  const [err, setErr] = useState('');
+  const run = async () => { setErr(''); try { setRec(await api.post('/api/hehun', { profileA: a, profileB: b, mode: mode === 'auto' ? undefined : mode })); } catch (e) { setErr((e as Error).message); } };
+  const r = rec?.result;
+  return (
+    <Screen title="合婚" sub="合婚 · 配对">
+      <Seg value={mode} options={[['auto', '自动'], ['couple', '伴侣配对'], ['partner', '合作配对']]} onChange={setMode} />
+      <ProfileSelect label="一方" value={a} onChange={setA} />
+      <ProfileSelect label="另一方" value={b} onChange={setB} filter={(p) => p.id !== a} />
+      <Btn primary title="开始配对" onPress={run} disabled={!a || !b} />
+      <Err msg={err} />
+      {r && <>
+        <Card>
+          <View style={styles.row}><Text style={{ fontFamily: SERIF, fontSize: 28 }}>{r.total}</Text><P soft> / 100 · {r.level}</P><Ask anchor={{ kind: 'hehun', refId: rec.id, itemKey: 'total', label: '合婚总评', value: `${r.total}分，${r.level}` }} /></View>
+          {r.items.map((i: any) => <View key={i.key} style={[styles.row, { marginTop: 6 }]}><P small style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{i.title} {i.score}/{i.max}　</Text>{i.detail}</P><Ask anchor={{ kind: 'hehun', refId: rec.id, itemKey: i.key, label: i.title, value: i.detail }} /></View>)}
+          {r.advice.map((x: string) => <P key={x} small soft>· {x}</P>)}
+        </Card>
+        <InsightCards insight={rec.insight} mk={(itemKey, label, value, basis) => ({ kind: 'hehun', refId: rec.id, itemKey, label, value, basis })} title="相处吉凶" />
+        <Reading kind="hehun" refId={rec.id} label="合婚报告" />
+      </>}
+    </Screen>
+  );
+}
+
+export function NamingScreen() {
+  const { c, t } = useApp();
+  const [surname, setSurname] = useState('');
+  const [pid, setPid] = useState('');
+  const [len, setLen] = useState<'1' | '2'>('2');
+  const [rec, setRec] = useState<any>(null);
+  const [err, setErr] = useState('');
+  const run = async () => { setErr(''); try { setRec(await api.post('/api/naming', { surname, profileId: pid, length: Number(len) })); } catch (e) { setErr((e as Error).message); } };
+  const [mode, setMode] = useState<'baby' | 'brand' | 'english'>('baby');
+  if (mode !== 'baby') return <Screen title="起名" sub="八字 · 五格 · 音律"><Seg value={mode} options={[['baby', '宝宝起名'], ['brand', '公司店铺'], ['english', '英文名']]} onChange={setMode} />{mode === 'brand' ? <BrandNaming /> : <EnglishNaming />}</Screen>;
+  return (
+    <Screen title="起名" sub="八字 · 五格 · 音律">
+      <Seg value={mode} options={[['baby', '宝宝起名'], ['brand', '公司店铺'], ['english', '英文名']]} onChange={setMode} />
+      <Field label="姓氏" value={surname} onChangeText={(v) => setSurname(v.trim())} maxLength={2} />
+      <ProfileSelect label="按谁的八字起名" value={pid} onChange={setPid} />
+      <Seg value={len} options={[['2', '双名'], ['1', '单名']]} onChange={setLen} />
+      <Btn primary title="生成名字" onPress={run} disabled={!surname || !pid} />
+      <Err msg={err} />
+      {rec && <>
+        <P small soft>{rec.result.yongshen.summary}</P>
+        {rec.result.names.map((n: any) => (
+          <Card key={n.name}>
+            <View style={[styles.row, { justifyContent: 'space-between' }]}><Text style={{ fontFamily: SERIF, fontSize: 24, fontWeight: '700', color: c.ink }}>{n.name}</Text><View style={styles.row}><P>{n.score}</P><Ask anchor={{ kind: 'naming', refId: rec.id, itemKey: `name:${n.name}`, label: n.name, value: `${n.score}分`, basis: n.reasons.join('；') }} /></View></View>
+            <P small soft>{n.chars.map((ch: any) => `${ch.char}（${ch.pinyin}${ch.tone}·${ch.element}·${ch.strokes}${t('画')}）${ch.meaning}`).join('\n')}</P>
+            <P small>{t('人格')}{n.wuge.ren}{n.wuge.luck.ren} · {t('总格')}{n.wuge.zong}{n.wuge.luck.zong} · {t('三才')}{n.wuge.sancai.luck}</P>
+          </Card>
+        ))}
+        <Reading kind="naming" refId={rec.id} label="名字点评" />
+      </>}
+    </Screen>
+  );
+}
+
+async function pickImage(fromCamera: boolean, front = false) {
+  const perm = fromCamera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) throw new Error('没有相机或相册权限，请在系统设置中开启');
+  const r = fromCamera
+    ? await ImagePicker.launchCameraAsync({ quality: 0.8, cameraType: front ? ImagePicker.CameraType.front : ImagePicker.CameraType.back })
+    : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+  if (r.canceled) return null;
+  const m = await ImageManipulator.manipulateAsync(r.assets[0].uri, [{ resize: { width: 1280 } }], { compress: 0.82, format: ImageManipulator.SaveFormat.JPEG, base64: true });
+  return { uri: m.uri, dataUrl: `data:image/jpeg;base64,${m.base64}` };
+}
+
+export function FengshuiScreen() {
+  const { c, t } = useApp();
+  const [deg, setDeg] = useState(180);
+  const [live, setLive] = useState(false);
+  const [pid, setPid] = useState('');
+  const [rooms, setRooms] = useState<{ name: string; palace: string }[]>([]);
+  const [rec, setRec] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (!live) return;
+    let sub: Location.LocationSubscription | undefined;
+    (async () => {
+      const p = await Location.requestForegroundPermissionsAsync();
+      if (!p.granted) { setErr(t('此设备或浏览器无法读取罗盘，请用手机 App 或实体罗盘测量后手动填写度数。')); setLive(false); return; }
+      sub = await Location.watchHeadingAsync((h) => setDeg(Math.round(h.magHeading * 10) / 10)); // 罗盘以磁北为准，与传统罗盘一致
+    })();
+    return () => sub?.remove();
+  }, [live, t]);
+  const upload = async (camera: boolean) => {
+    setErr(''); setBusy(true);
+    try {
+      const img = await pickImage(camera);
+      if (img) {
+        const a = await api.post('/api/assets', { purpose: 'floorplan', dataUrl: img.dataUrl });
+        const v = await api.post('/api/ai/vision', { kind: 'floorplan', assetId: a.id });
+        setRooms(v.rooms || []);
+      }
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  const run = async () => { setErr(''); try { setLive(false); setRec(await api.post('/api/fengshui', { facingDeg: deg, profileId: pid || undefined, rooms, year: new Date().getFullYear() })); } catch (e) { setErr((e as Error).message); } };
+  const r = rec?.result;
+  return (
+    <Screen title="风水" sub="阳宅 · 阴宅">
+      <Card>
+        <LuopanView deg={deg} onChange={setDeg} />
+        <P small soft style={{ textAlign: 'center', marginVertical: 6 }}>{t('手机平放、远离金属和电器，站在屋内面向大门（或主要采光面）方向。读数以磁北为准，与传统罗盘一致。')}</P>
+        <View style={[styles.row, { justifyContent: 'center' }]}><Btn primary={!live} title={live ? '停止读取罗盘' : '使用手机罗盘'} onPress={() => setLive(!live)} /></View>
+        <Field label="朝向（度，0 为正北）" keyboardType="decimal-pad" value={String(deg)} onChangeText={(v) => setDeg(Number(v) || 0)} />
+      </Card>
+      <View style={styles.row}><Btn title="上传户型图" onPress={() => upload(false)} /><Btn title="拍照" onPress={() => upload(true)} /></View>
+      {busy && <Loading />}
+      {rooms.map((rm, i) => <View key={i} style={styles.row}><P small>{rm.name}：{rm.palace}</P><Btn small title="删除" onPress={() => setRooms(rooms.filter((_, j) => j !== i))} /></View>)}
+      <ProfileSelect label="宅主（算命卦）" value={pid} onChange={setPid} />
+      <Btn primary title="开始分析" onPress={run} />
+      <Err msg={err} />
+      {r && <>
+        <Card>
+          <H>{r.bazhai.houseGua} · {r.flyingStars.periodName} · {r.flyingStars.pattern}</H>
+          {r.bazhai.match && <P small>{r.bazhai.match}</P>}
+          {r.bazhai.directions.map((d: any) => <View key={d.palace} style={styles.row}><P small style={{ flex: 1, color: d.luck.includes('吉') ? c.gold : c.ink }}>{t(d.direction)} {d.star}（{d.luck}）{d.personalStar ? ` / ${d.personalStar}` : ''}</P><Ask anchor={{ kind: 'fengshui', refId: rec.id, itemKey: `bazhai:${d.palace}`, label: `${d.direction}${d.star}`, value: d.desc }} /></View>)}
+          {r.flyingStars.annualAlerts?.length > 0 && <View style={{ marginVertical: 6 }}><Text style={{ fontWeight: '700', color: c.red }}>{t('今年需留意')}</Text>{r.flyingStars.annualAlerts.map((x: string) => <P key={x} small>· {x}</P>)}</View>}
+          {r.flyingStars.chart.map((p: any) => (
+            <View key={p.palace} style={{ marginTop: 6 }}>
+              <P small><Text style={{ fontWeight: '700', color: p.advice?.level === '注意' ? c.red : c.ink }}>{t(p.direction)}{p.advice ? ` · ${t(p.advice.level)}` : ''}</Text>　{t('运星')}{p.yun} {t('山星')}{p.shan} {t('向星')}{p.xiang}{p.annual ? ` ${t('年星')}${p.annual}` : ''}</P>
+              {p.advice?.tips.map((x: string) => <P key={x} small soft>· {x}</P>)}
+            </View>
+          ))}
+        </Card>
+        <InsightCards insight={rec.insight} mk={(itemKey, label, value, basis) => ({ kind: 'fengshui', refId: rec.id, itemKey, label, value, basis })} />
+        <Reading kind="fengshui" refId={rec.id} label="风水分析与布局建议" />
+      </>}
+    </Screen>
+  );
+}
+
+export function XiangScreen() {
+  const { c, t, config } = useApp();
+  const [kind, setKind] = useState<'palm' | 'face'>('palm');
+  const [consent, setConsent] = useState(false);
+  const [features, setFeatures] = useState<Record<string, string>>({});
+  const [preview, setPreview] = useState('');
+  const [rec, setRec] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const defs: any[] = (kind === 'palm' ? config?.palmFeatures : config?.faceFeatures) || [];
+  const shoot = async (camera: boolean) => {
+    setErr(''); setBusy(true);
+    try {
+      const img = await pickImage(camera, kind === 'face');
+      if (img) {
+        setPreview(img.uri);
+        const a = await api.post('/api/assets', { purpose: kind, dataUrl: img.dataUrl, consent: true });
+        const v = await api.post('/api/ai/vision', { kind, assetId: a.id });
+        setFeatures(v.features || {});
+      }
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  const run = async () => { setErr(''); try { setRec(await api.post('/api/xiangxue', { kind, features })); } catch (e) { setErr((e as Error).message); } };
+  return (
+    <Screen title="相学" sub="手相 · 面相">
+      <Seg value={kind} options={[['palm', '手相'], ['face', '面相']]} onChange={(k) => { setKind(k); setFeatures({}); setRec(null); }} />
+      <Card>
+        <P small soft>{kind === 'palm' ? t('手掌自然张开、掌心朝向镜头，光线均匀，掌纹清晰可见。') : t('正脸、素颜或淡妆、光线均匀，不戴帽子和眼镜。')}</P>
+        <Pressable onPress={() => setConsent(!consent)} style={[styles.row, { marginVertical: 8 }]} accessibilityRole="checkbox" accessibilityState={{ checked: consent }}>
+          <Text style={{ color: c.blue, marginRight: 6 }}>{consent ? '☑' : '☐'}</Text>
+          <Text style={{ flex: 1, color: c.ink, fontSize: 13 }}>{t('我同意上传本人（或已获同意者）的{x}照片用于特征识别；照片分析后立即删除，不用于模型训练，也不做身份识别。', { x: kind === 'palm' ? t('手掌') : t('面部') })}</Text>
+        </Pressable>
+        <View style={styles.row}><Btn title="拍照" disabled={!consent} onPress={() => shoot(true)} /><Btn title="从相册选择" disabled={!consent} onPress={() => shoot(false)} /></View>
+        {!!preview && <Image source={{ uri: preview }} style={{ width: 120, height: 120, borderRadius: 4 }} />}
+        {busy && <Loading />}
+      </Card>
+      {defs.map((d) => <Choice key={d.key} label={d.label} value={features[d.key] || ''} options={[{ v: '', l: t('不确定 / 跳过') }, ...d.options.map((o: any) => ({ v: o.value, l: o.label }))]} onChange={(v) => setFeatures({ ...features, [d.key]: v })} />)}
+      <Btn primary title="生成解读" onPress={run} disabled={!Object.values(features).some(Boolean)} />
+      <Err msg={err} />
+      {rec && <>
+        <Card>{rec.result.items.map((i: any) => <View key={i.key} style={[styles.row, { marginBottom: 6 }]}><P small style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{i.label}（{i.value}）</Text>{i.reading}</P><Ask anchor={{ kind: 'xiangxue', refId: rec.id, itemKey: i.key, label: `${i.label}：${i.value}`, value: i.reading }} /></View>)}<P small soft>{rec.result.disclaimer}</P></Card>
+        <InsightCards insight={rec.insight} mk={(itemKey, label, value, basis) => ({ kind: 'xiangxue', refId: rec.id, itemKey, label, value, basis })} title="优势与需留意" />
+        <Reading kind="xiangxue" refId={rec.id} label={kind === 'palm' ? '手相解读' : '面相解读'} />
+      </>}
+    </Screen>
+  );
+}
+
+export function RecordsScreen({ navigation }: any) {
+  const { t } = useApp();
+  const { data, loading } = useLoad(() => api.get('/api/records'), []);
+  return (
+    <Screen title="记录" sub="卦例 · 报告 · 批注">
+      {loading && <Loading />}
+      {data && !data.length && <P soft>{t('还没有记录。起卦、合婚、起名、风水和相学的结果都会保存在这里。')}</P>}
+      {(data || []).map((r: any) => (
+        <Pressable key={r.id} onPress={() => (['liuyao', 'meihua'].includes(r.kind) ? navigation.navigate('DivineResult', { id: r.id }) : undefined)}>
+          <Card><P>{r.title}</P><P small soft>{new Date(r.createdAt).toLocaleString()} · {r.kind}{r.feedback ? ` · ${r.feedback}` : ''}</P></Card>
+        </Pressable>
+      ))}
+    </Screen>
+  );
+}
+
+export function MeScreen() {
+  const { t, lang, setLang, user, refreshUser, refreshProfiles } = useApp();
+  const [mode, setMode] = useState<'register' | 'login'>('register');
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
+  const [err, setErr] = useState('');
+  const submit = async () => {
+    setErr('');
+    try { if (mode === 'login') await api.login(email, pw); else await api.register(email, pw); await refreshUser(); await refreshProfiles(); } catch (e) { setErr((e as Error).message); }
+  };
+  return (
+    <Screen title="我的" sub="账户 · 设置">
+      <Card>
+        <H>{t('语言')}</H>
+        <Seg value={lang} options={(Object.keys(LANG_LABEL) as Lang[]).map((l) => [l, LANG_LABEL[l]] as [Lang, string])} onChange={setLang} />
+      </Card>
+      <Card>
+        <H>{t('账户')}</H>
+        {user && !user.isGuest ? <>
+          <P>{user.email}</P>
+          <Btn title="退出登录" onPress={async () => { await api.logout(); await refreshUser(); await refreshProfiles(); }} />
+        </> : <>
+          <P small soft>{t('当前为游客身份，数据只保存在这台设备对应的游客账号里。注册后可在手机和网页间同步，AI 次数也更多。')}</P>
+          <Seg value={mode} options={[['register', '注册'], ['login', '登录']]} onChange={setMode} />
+          <Field label="邮箱" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} />
+          <Field label="密码" secureTextEntry value={pw} onChangeText={setPw} />
+          <Btn primary title={mode === 'login' ? '登录' : '注册'} onPress={submit} />
+          <Err msg={err} />
+        </>}
+      </Card>
+      <MyModelCard />
+      <ReminderCard />
+      <Card>
+        <H>{t('隐私与数据')}</H>
+        <P small>{t('出生信息加密保存；手相面相照片分析后立即删除；其他图片默认保留 30 天后自动删除。')}</P>
+        <Btn title="注销账号并删除全部数据" onPress={() => Alert.alert(t('注销账号并删除全部数据'), t('注销账号会永久删除全部档案、记录、对话和图片，且无法恢复。确定注销？'), [{ text: t('取消') }, { text: t('删除'), style: 'destructive', onPress: async () => { await api.del('/api/me'); await api.logout().catch(() => {}); await refreshUser(); await refreshProfiles(); } }])} />
+      </Card>
+    </Screen>
+  );
+}
+
+export function ZiweiScreen() {
+  const { c, t, profiles } = useApp();
+  const [pid, setPid] = useState('');
+  useEffect(() => { if (!pid && profiles.length) setPid((profiles.find((p) => p.relation === '本人') || profiles[0]).id); }, [profiles, pid]);
+  const year = new Date().getFullYear();
+  const { data: z, error, loading } = useLoad(() => (pid ? api.get(`/api/profiles/${pid}/ziwei?year=${year}`) : Promise.resolve(null)), [pid]);
+  const order = ['命宫', '兄弟', '夫妻', '子女', '财帛', '疾厄', '迁移', '交友', '官禄', '田宅', '福德', '父母'];
+  return (
+    <Screen title="紫微" sub="紫微斗数">
+      <ProfileSelect value={pid} onChange={setPid} />
+      {loading && <Loading />}
+      <Err msg={error} />
+      {z && <>
+        <Card>
+          <H>{z.juName}</H>
+          <P small soft>{z.yearGanzhi} · {z.lunar} · {z.hourBranch}</P>
+          <P small>{t('命主')} {z.mingZhu} · {t('身主')} {z.shenZhu} · {t('身宫')} {t(z.shenPalaceName)}</P>
+          <P small>{t('生年四化')}：{z.sihua.map((s: any) => s.star + s.hua).join('、')}</P>
+          <P small>{t('当前大限')}：{z.currentDaxian}</P>
+          {z.daxianSihua && <P small>{t('大限四化')}：{z.daxianSihua.map((s: any) => s.star + s.hua).join('、')}</P>}
+          {z.liunianSihua && <P small>{year}{t('年流年四化')}：{z.liunianSihua.map((s: any) => s.star + s.hua).join('、')} · {t('小限')} {z.xiaoxianBranch}</P>}
+        </Card>
+        {order.map((n) => { const p = z.palaces.find((x: any) => x.name === n); if (!p) return null; return (
+          <Card key={n} style={p.name === '命宫' ? { borderColor: c.red } : undefined}>
+            <View style={[styles.row, { justifyContent: 'space-between' }]}>
+              <Text style={{ fontFamily: SERIF, fontWeight: '700', color: c.red }}>{t(p.name)}{p.isShen ? ` · ${t('身')}` : ''} <Text style={{ color: c.soft, fontWeight: '400' }}>{p.ganzhi} · {p.daxian.from}–{p.daxian.to}</Text></Text>
+              <Ask anchor={{ kind: 'ziwei', refId: pid, itemKey: `palace:${p.name}`, label: `${p.name}（${p.ganzhi}）`, value: p.stars.map((s: any) => s.name + (s.hua || '')).join('、') || '空宫', year }} />
+            </View>
+            <Text style={{ fontFamily: SERIF, fontSize: 17, color: c.ink }}>{p.stars.filter((s: any) => s.type === '主星').map((s: any) => s.name + (s.brightness ? `·${t(s.brightness)}` : '') + (s.hua ? `（${s.hua}）` : '')).join(' ') || t('空宫')}</Text>
+            <P small soft>{p.stars.filter((s: any) => s.type !== '主星').map((s: any) => s.name + (s.hua ? `（${s.hua}）` : '')).join(' ')}</P>
+            {(p.stars.some((s: any) => s.dxHua || s.lnHua)) && <P small soft>{p.stars.filter((s: any) => s.dxHua || s.lnHua).map((s: any) => `${s.name}${s.dxHua ? ' ' + t('限') + s.dxHua.slice(1) : ''}${s.lnHua ? ' ' + t('流') + s.lnHua.slice(1) : ''}`).join(' · ')}</P>}
+            {p.flowStars?.length > 0 && <P small style={{ color: c.blue }}>{p.flowStars.map((f: string) => t(f)).join(' ')}</P>}
+            {!!p.reading && <P small style={{ marginTop: 4 }}>{p.reading}</P>}
+          </Card>
+        ); })}
+        <InsightCards insight={z.insight} mk={(itemKey, label, value, basis) => ({ kind: 'ziwei', refId: pid, itemKey, label, value, basis, year })} />
+        <Reading kind="ziwei" refId={pid} extra={{ year }} label="紫微命盘解读" />
+      </>}
+    </Screen>
+  );
+}
+
+/** 手机端「模型设置」：填自己的 Key、获取模型、选择、测试 */
+function MyModelCard() {
+  const { c, t, user } = useApp();
+  const d = useLoad(() => api.get('/api/me/model'), [user?.id]);
+  const [preset, setPreset] = useState('');
+  const [baseUrl, setBaseUrl] = useState('');
+  const [apiKey, setApiKey] = useState('');
+  const [model, setModel] = useState('');
+  const [models, setModels] = useState<any[]>([]);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  React.useEffect(() => {
+    const cfg = d.data?.config;
+    if (!d.data) return;
+    setPreset(cfg?.preset || d.data.presets[0]?.key || ''); setBaseUrl(cfg?.baseUrl || ''); setModel(cfg?.model || ''); setModels(cfg?.models || []);
+  }, [d.data]);
+  if (!d.data) return <Card><H>{t('模型设置')}</H><Loading /></Card>;
+  const cfg = d.data.config;
+  const p = d.data.presets.find((x: any) => x.key === preset);
+  const act = async (fn: () => Promise<void>) => { setErr(''); setMsg(''); try { await fn(); } catch (e) { setErr((e as Error).message); } };
+  const put = (extra: any = {}) => api.put('/api/me/model', { preset, baseUrl: baseUrl || undefined, apiKey: apiKey || undefined, model, ...extra });
+  return (
+    <Card>
+      <H>{t('模型设置')}</H>
+      <P small soft>{cfg?.enabled && cfg?.model ? `${t('正在使用我的模型')}：${cfg.name} / ${cfg.model}` : t('填写自己的 API Key 并选择模型，解读和追问会优先使用你的模型（只供本人使用）。')}</P>
+      {!d.data.allowed ? <P small>{user?.isGuest ? t('请先注册账号，再设置自己的模型。') : t('管理员已关闭个人模型设置。')}</P> : <>
+        <Choice label="供应商" value={preset} options={d.data.presets.map((x: any) => ({ v: x.key, l: x.name }))} onChange={(v) => { setPreset(v); setModels([]); setModel(''); setBaseUrl(''); }} />
+        {p?.kind === 'openai' && <Field label="接口地址" autoCapitalize="none" placeholder={p.baseUrl} value={baseUrl} onChangeText={setBaseUrl} />}
+        <Field label="API Key" autoCapitalize="none" secureTextEntry placeholder={cfg?.preset === preset && cfg?.keyMasked ? cfg.keyMasked : ''} value={apiKey} onChangeText={setApiKey} />
+        <Btn title="获取模型列表" onPress={() => act(async () => { await put(); const m = await api.post('/api/me/model/models', {}); setModels(m); setApiKey(''); setMsg(`${m.length} ${t('个模型')}`); })} />
+        {models.length > 0 && <Choice label="解读与追问用的模型" value={model} options={models.map((m: any) => ({ v: m.id, l: m.label || m.id }))} onChange={setModel} />}
+        <View style={[styles.row, { marginTop: 6 }]}>
+          <Btn primary title="保存" onPress={() => act(async () => { await put({ enabled: true }); setApiKey(''); setMsg(t('已保存')); d.reload(); })} />
+          <Btn title="测试连接" onPress={() => act(async () => { const r = await api.post('/api/me/model/test', { model }); r.ok ? setMsg(`${t('连接成功')}：${r.sample}`) : setErr(r.error); })} />
+          {cfg && <Btn title="删除我的模型" onPress={() => act(async () => { await api.del('/api/me/model'); setModels([]); setModel(''); d.reload(); })} />}
+        </View>
+      </>}
+      {!!msg && <P small style={{ color: c.gold }}>{msg}</P>}
+      <Err msg={err} />
+    </Card>
+  );
+}
+
+function BrandNaming() {
+  const { t } = useApp();
+  const inds = useLoad(() => api.get('/api/naming/industries'), []);
+  const [industry, setIndustry] = useState('');
+  const [suffix, setSuffix] = useState('有限公司');
+  const [pid, setPid] = useState('');
+  const [r, setR] = useState<any>(null);
+  const [err, setErr] = useState('');
+  return (
+    <>
+      <Choice label="行业" value={industry} options={(inds.data || []).map((x: any) => ({ v: x.name, l: `${t(x.name)}（${x.element}）` }))} onChange={setIndustry} />
+      <Field label="后缀" value={suffix} onChangeText={setSuffix} />
+      <ProfileSelect label="负责人（可选，按其喜用神选字）" value={pid} onChange={setPid} />
+      <Btn primary title="生成字号" onPress={async () => { setErr(''); try { setR(await api.post('/api/naming/brand', { industry, suffix, profileId: pid || undefined })); } catch (e) { setErr((e as Error).message); } }} />
+      <Err msg={err} />
+      {r?.candidates.map((c: any) => <Card key={c.full}><H>{c.full}</H><P small soft>{c.strokes}{t('画')}（{c.shuli}） · {c.score}</P><P small>{c.reasons.join('；')}</P></Card>)}
+    </>
+  );
+}
+function EnglishNaming() {
+  const [name, setName] = useState('');
+  const [gender, setGender] = useState<'female' | 'male'>('female');
+  const [pid, setPid] = useState('');
+  const [r, setR] = useState<any>(null);
+  const [err, setErr] = useState('');
+  return (
+    <>
+      <Field label="中文名（名字部分）或拼音" value={name} onChangeText={setName} />
+      <Seg value={gender} options={[['female', '女'], ['male', '男']]} onChange={setGender} />
+      <ProfileSelect label="档案（可选，按喜用五行挑意象）" value={pid} onChange={setPid} />
+      <Btn primary title="推荐英文名" onPress={async () => { setErr(''); try { const isPy = /^[a-z\s]+$/i.test(name); setR(await api.post('/api/naming/english', { chineseName: isPy ? '' : name, pinyin: isPy ? name : '', gender, profileId: pid || undefined })); } catch (e) { setErr((e as Error).message); } }} />
+      <Err msg={err} />
+      {r?.candidates.map((c: any) => <Card key={c.name}><H>{c.name}</H><P small soft>{c.origin}</P><P small>{c.reasons.join('；')}</P></Card>)}
+    </>
+  );
+}

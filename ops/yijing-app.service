@@ -1,0 +1,18 @@
+[Unit]
+Description=Guanyi Yijing App (Node server, port 8787)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/hatch/workspace/projects/yijing-app
+ExecStart=/home/hatch/workspace/projects/yijing-app/node_modules/.bin/tsx apps/server/src/main.ts
+Environment=PORT=8787
+Environment=DATA_DIR=/home/hatch/workspace/projects/yijing-app/data
+Environment=NODE_ENV=production
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

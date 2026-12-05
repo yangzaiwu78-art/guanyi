@@ -1,0 +1,434 @@
+// 端到端测试：用无头 Chrome 走一遍主要流程，收集控制台错误并截图
+// 用法：先启动服务（默认 http://localhost:8790），再运行 node apps/web/e2e/run.mjs
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+
+const BASE = process.env.BASE || 'http://localhost:8790';
+const OUT = process.env.SHOTS || '/tmp/yj-shots';
+fs.mkdirSync(OUT, { recursive: true });
+const errors = [];
+const fails = [];
+const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+
+async function newPage(width, height) {
+  const ctx = await browser.newContext({ viewport: { width, height }, locale: 'zh-CN', permissions: ['camera'] });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(`pageerror ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console ${m.text()}`); });
+  page.on('dialog', (d) => d.accept());
+  return page;
+}
+const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
+async function step(name, fn) {
+  try { await fn(); console.log('✓', name); } catch (e) { fails.push(`${name}: ${e.message.split('\n')[0]}`); console.log('✗', name, e.message.split('\n')[0]); }
+}
+
+const page = await newPage(1280, 860);
+await page.goto(BASE + '/#/');
+await page.waitForSelector('text=全部功能');
+
+await step('注册管理员', async () => {
+  await page.goto(BASE + '/#/me');
+  await page.fill('input[type=email]', 'admin@example.com');
+  await page.fill('input[type=password]', 'password123');
+  await page.click('form button.primary');
+  await page.waitForSelector('text=进入管理后台');
+});
+
+await step('创建档案', async () => {
+  await page.goto(BASE + '/#/profiles?new=1');
+  await page.fill('form input[maxlength="30"]', '张明');
+  await page.fill('input[type=date]', '1990-01-01');
+  await page.fill('input[type=time]', '12:00');
+  await page.fill('input[list=cities]', '香港');
+  await page.click('text=创建档案 >> nth=-1');
+  await page.waitForSelector('.chart', { timeout: 10000 });
+  await shot(page, '01-bazi');
+});
+
+await step('命盘内容与追问', async () => {
+  const txt = await page.textContent('.chart');
+  if (!txt.includes('己') || !txt.includes('甲')) throw new Error('命盘干支缺失');
+  for (const sel of ['.persona-item', '.liuqin .panel', '.health-cell', '.dy-phase']) await page.waitForSelector(sel);
+  if ((await page.locator('.liuqin .panel').count()) !== 4) throw new Error('六亲应为 4 项');
+  for (const sel of ['.insight .good-list li', '.insight .bad-list li', '.insight .derive li', '.insight .plan']) await page.waitForSelector(sel);
+  await page.locator('.insight .plan .ask').first().click();
+  await page.waitForSelector('.drawer .suggest button:has-text("这个方案具体怎么一步步执行")');
+  await page.click('.drawer .suggest button >> nth=0');
+  await page.waitForSelector('.drawer .msg.assistant:has-text("可以按下面的步骤执行")', { timeout: 15000 });
+  await shot(page, '02b-plan-ask');
+  await page.keyboard.press('Escape');
+  await page.click('h3:has-text("喜用神") .ask');
+  await page.waitForSelector('.drawer');
+  await page.click('.drawer .suggest button >> nth=0');
+  await page.waitForSelector('.drawer .msg.assistant button:has-text("收藏为批注")', { timeout: 15000 });
+  await shot(page, '02-ask');
+  await page.click('.drawer .msg.assistant button:has-text("收藏为批注")');
+  await page.waitForSelector('text=已收藏为批注');
+  await page.keyboard.press('Escape');
+});
+
+await step('生成命书', async () => {
+  await page.click('section:has(h2:has-text("综合命书")) button.primary');
+  await page.waitForSelector('section:has(h2:has-text("综合命书")) .reading h2', { timeout: 15000 });
+  await page.waitForSelector('section:has(h2:has-text("综合命书")) >> text=这份解读有帮助吗', { timeout: 15000 });
+});
+
+await step('第二份档案（女）', async () => {
+  await page.goto(BASE + '/#/profiles?new=1');
+  await page.fill('form input[maxlength="30"]', '李华');
+  await page.selectOption('form select >> nth=0', '伴侣');
+  await page.click('form .seg button:has-text("女")');
+  await page.click('form .seg button:has-text("农历")');
+  await page.fill('form input[type=number] >> nth=0', '1992');
+  await page.fill('form input[type=number] >> nth=1', '5');
+  await page.fill('form input[type=number] >> nth=2', '20');
+  await page.fill('input[type=time]', '08:30');
+  await page.check('text=我已获得对方同意保存其出生信息');
+  await page.click('text=创建档案 >> nth=-1');
+  await page.waitForSelector('.chart');
+});
+
+await step('第三份档案（出生时间选时段）', async () => {
+  await page.goto(BASE + '/#/profiles?new=1');
+  await page.fill('form input[maxlength="30"]', '陈亮');
+  await page.selectOption('form select >> nth=0', '亲友');
+  await page.fill('input[type=date]', '1995-07-15');
+  await page.click('form .seg button:has-text("选择时段")');
+  await page.selectOption('form select:has(option:has-text("午时"))', { label: '午时（11:00–13:00，中午）' });
+  await page.check('text=我已获得对方同意保存其出生信息');
+  await page.click('text=创建档案 >> nth=-1');
+  await page.waitForSelector('.chart');
+  await page.waitForSelector('text=按时段排盘');
+  const hour = await page.locator('.chart [role=cell].bigcell').nth(7).textContent();
+  if (!hour.includes('午')) throw new Error('时支不是午：' + hour);
+});
+
+await step('六爻摇卦', async () => {
+  await page.goto(BASE + '/#/divine');
+  await page.fill('textarea', '明年换工作是否顺利');
+  await page.selectOption('select', '事业');
+  for (let i = 0; i < 6; i++) { await page.click('button.primary:has-text("摇卦")'); await page.waitForTimeout(700); }
+  await page.click('button:has-text("排卦")');
+  await page.waitForSelector('.yao-table', { timeout: 10000 });
+  await page.waitForSelector('.judge-list li');
+  await page.waitForSelector('text=应期参考');
+  await page.waitForSelector('.insight .plan');
+  await page.click('button:has-text("生成解读")');
+  await page.waitForSelector('.reading h2', { timeout: 15000 });
+  await shot(page, '03-liuyao');
+});
+
+await step('梅花易数', async () => {
+  await page.goto(BASE + '/#/divine');
+  await page.click('button[role=tab]:has-text("梅花易数")');
+  await page.click('button:has-text("数字起卦")');
+  await page.fill('input[type=number] >> nth=0', '3');
+  await page.fill('input[type=number] >> nth=1', '5');
+  await page.click('button.primary:has-text("起卦")');
+  await page.waitForSelector('text=体用');
+  await page.waitForSelector('text=万物类象');
+  await page.waitForSelector('.insight .derive li');
+});
+
+await step('黄历与择日', async () => {
+  await page.goto(BASE + '/#/almanac');
+  await page.waitForSelector('.cal button');
+  await page.waitForSelector('text=值日星宿');
+  await page.waitForSelector('text=吉神方位');
+  await page.click('button:has-text("查找未来 90 天吉日")');
+  await page.waitForSelector('text=理由', { timeout: 10000 });
+  await shot(page, '04-almanac');
+});
+
+await step('合婚', async () => {
+  await page.goto(BASE + '/#/hehun');
+  await page.selectOption('select >> nth=0', { index: 1 });
+  await page.selectOption('select >> nth=1', { index: 1 });
+  await page.click('button:has-text("开始配对")');
+  await page.waitForSelector('text=婚恋神煞', { timeout: 10000 });
+  await page.waitForSelector('text=相处吉凶');
+});
+
+await step('合作配对（不限性别）', async () => {
+  await page.goto(BASE + '/#/hehun');
+  await page.click('button:has-text("合作配对")');
+  await page.selectOption('select >> nth=0', { index: 1 });
+  await page.selectOption('select >> nth=1', { index: 1 });
+  await page.click('button:has-text("开始配对")');
+  await page.waitForSelector('text=贵人互助', { timeout: 10000 });
+});
+
+await step('紫微斗数', async () => {
+  await page.goto(BASE + '/#/ziwei');
+  await page.waitForSelector('.zw-board', { timeout: 10000 });
+  const n = await page.locator('.zw-cell').count();
+  if (n !== 12) throw new Error(`宫数 ${n}`);
+  const mains = await page.locator('.zw-main span:not(.muted)').count();
+  if (mains !== 14) throw new Error(`主星数 ${mains}`);
+  await page.waitForSelector('.zw-detail');
+  await page.locator('.zw-cell').nth(3).click({ position: { x: 8, y: 30 } });
+  if ((await page.locator('.zw-cell.sf').count()) !== 4) throw new Error('三方四正应为 4 宫');
+  await page.waitForSelector('text=大限四化');
+  await page.waitForSelector('.insight .plan');
+  await page.click('.zw-cell.ming .ask');
+  await page.waitForSelector('.drawer');
+  await page.keyboard.press('Escape');
+  await page.click('button:has-text("生成解读")');
+  await page.waitForSelector('.reading h2', { timeout: 15000 });
+  await shot(page, '13-ziwei');
+});
+
+await step('专题报告与分享图', async () => {
+  await page.goto(BASE + '/#/bazi');
+  await page.waitForSelector('.chart');
+  await page.click('.seg button:has-text("健康养生")');
+  await page.click('section:has(h2:has-text("健康养生专题")) button.primary');
+  await page.waitForSelector('section:has(h2:has-text("健康养生专题")) >> text=未来十年', { timeout: 15000 });
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('button:has-text("生成分享图")')]);
+  const f = await dl.path();
+  if (!f || fs.statSync(f).size < 5000) throw new Error('分享图为空');
+  fs.copyFileSync(f, `${OUT}/14-share.png`);
+});
+
+await step('易学学堂', async () => {
+  await page.goto(BASE + '/#/xuetang');
+  await page.waitForSelector('.hex-tile');
+  if ((await page.locator('.hex-tile').count()) !== 64) throw new Error('不足 64 卦');
+  await page.click('.hex-tile >> nth=0');
+  await page.waitForSelector('text=元亨利贞');
+  await page.click('button:has-text("下一卦")');
+  await page.waitForSelector('text=坤为地');
+});
+
+await step('历法工具：农历转公历、节气表', async () => {
+  await page.goto(BASE + '/#/almanac');
+  await page.click('button:has-text("农历转公历")');
+  const sec = page.locator('section:has(h3:has-text("公历农历转换"))');
+  await sec.locator('input[type=number] >> nth=0').fill('2024');
+  await sec.locator('input[type=number] >> nth=1').fill('8');
+  await sec.locator('input[type=number] >> nth=2').fill('15');
+  await sec.locator('button:has-text("转换")').click();
+  await sec.locator('text=2024-09-17').waitFor();
+  await page.waitForSelector('text=立春');
+});
+
+await step('修改密码', async () => {
+  await page.goto(BASE + '/#/me');
+  await page.fill('input[autocomplete="current-password"]', 'password123');
+  await page.fill('input[autocomplete="new-password"]', 'password456');
+  await page.click('button:has-text("修改密码")');
+  await page.waitForSelector('text=密码已修改');
+});
+
+await step('起名', async () => {
+  await page.goto(BASE + '/#/naming');
+  await page.fill('input[maxlength="2"]', '张');
+  await page.selectOption('select >> nth=0', { index: 1 });
+  await page.click('button:has-text("生成名字")');
+  await page.waitForSelector('text=加入对比', { timeout: 10000 });
+  await page.check('text=加入对比 >> nth=0');
+  await page.check('text=加入对比 >> nth=1');
+  await page.waitForSelector('text=并排对比');
+  await shot(page, '05-naming');
+});
+
+await step('罗盘：读数、空亡、拖动、向在上、放大', async () => {
+  await page.goto(BASE + '/#/fengshui');
+  await page.waitForSelector('.lp-dial');
+  await page.fill('.lp-side input[type=number]', '201');
+  await page.waitForSelector('.lp-warn:has-text("大空亡")');
+  await page.fill('.lp-side input[type=number]', '185');
+  await page.waitForSelector('.lp-text:has-text("子山午向兼癸丁")');
+  const box = await page.locator('.lp-dial').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.85, box.y + box.height / 2 + 18);
+  await page.waitForSelector('.lp-text:has-text("酉山卯向")');
+  await page.click('.lp-fine button:has-text("+0.1°")');
+  await page.click('button:has-text("向在上")');
+  await page.click('button:has-text("放大盘面")');
+  await page.click('button:has-text("缩小盘面")');
+  await page.click('button:has-text("北在上")');
+  await shot(page, '15-luopan');
+});
+
+await step('风水罗盘页：二十四山、八宅、玄空飞星、八卦', async () => {
+  await page.goto(BASE + '/#/luopan');
+  await page.waitForSelector('.compass-sum');
+  await page.fill('.lp-side input[type=number]', '180');
+  await page.waitForSelector('.cs-title:has-text("子山午向")');
+  await page.waitForSelector('text=坎宅');
+  if ((await page.locator('.cmp-grid > div').count()) !== 9) throw new Error('八宅九宫');
+  await page.click('button[role=tab]:has-text("玄空飞星")');
+  await page.waitForSelector('.cmp-grid .stars');
+  await page.locator('.cmp-grid > div').nth(1).click();
+  await page.click('button[role=tab]:has-text("二十四山")');
+  if ((await page.locator('.shan-table tbody tr').count()) !== 24) throw new Error('应有二十四山');
+  await page.click('.shan-table tbody tr:has-text("卯")');
+  await page.waitForSelector('.cs-title:has-text("酉山卯向")');
+  await page.click('button[role=tab]:has-text("八卦")');
+  await page.waitForSelector('text=宫内三山');
+  await page.selectOption('.field:has-text("宅主") select', { index: 1 });
+  await page.waitForSelector('.compass-sum .chip:has-text("命")');
+  await page.click('.lp-ar-btn');
+  await page.waitForSelector('video.lp-ar-video');
+  await page.waitForFunction(() => { const v = document.querySelector('video.lp-ar-video'); return v && v.readyState >= 2; }, null, { timeout: 8000 });
+  await shot(page, '16-compass');
+  await page.click('.lp-ar-btn');
+  await page.click('button:has-text("用此坐向做完整风水分析")');
+  await page.waitForSelector('.lp-text:has-text("酉山卯向")');
+});
+
+await step('前台模型设置与整盘提问', async () => {
+  await page.goto(BASE + '/#/me?model');
+  await page.waitForSelector('#model');
+  await page.waitForSelector('#model select');
+  await page.goto(BASE + '/#/bazi');
+  await page.click('button:has-text("就这张命盘自由提问")');
+  await page.waitForSelector('.drawer .suggest button:has-text("我今年最需要注意什么")');
+  await page.click('.drawer .suggest button >> nth=0');
+  await page.waitForSelector('.drawer .msg.assistant:has-text("最需要优先处理的")', { timeout: 15000 });
+  await page.keyboard.press('Escape');
+});
+
+await step('奇门遁甲与大六壬', async () => {
+  await page.goto(BASE + '/#/shishi');
+  await page.fill('textarea', '这周和客户谈合作');
+  await page.selectOption('select', '谈判');
+  await page.click('button:has-text("起奇门局")');
+  await page.waitForSelector('.qm-grid', { timeout: 10000 });
+  if ((await page.locator('.qm-cell').count()) !== 9) throw new Error('奇门九宫');
+  await page.waitForSelector('.insight .derive li');
+  await shot(page, '17-qimen');
+  await page.goto(BASE + '/#/shishi');
+  await page.click('button[role=tab]:has-text("大六壬")');
+  await page.click('button:has-text("起六壬课")');
+  await page.waitForSelector('.lr-ke', { timeout: 10000 });
+  if ((await page.locator('.lr-k').count()) !== 4) throw new Error('四课');
+  await page.waitForSelector('text=三传');
+  await shot(page, '18-liuren');
+});
+
+await step('起名：公司店铺、英文名', async () => {
+  await page.goto(BASE + '/#/naming');
+  await page.click('button:has-text("公司 / 店铺起名")');
+  await page.selectOption('select >> nth=0', '餐饮');
+  await page.click('button:has-text("生成字号")');
+  await page.waitForSelector('td:has-text("有限公司")', { timeout: 10000 });
+  await page.click('button:has-text("英文名")');
+  await page.fill('input[placeholder="xin yi"]', 'xin yi');
+  await page.click('button:has-text("推荐英文名")');
+  await page.waitForSelector('text=词源与含义');
+});
+
+await step('替卦、紫微庙旺、日历导出', async () => {
+  await page.goto(BASE + '/#/luopan');
+  await page.fill('.lp-side input[type=number]', '186');
+  await page.click('button[role=tab]:has-text("玄空飞星")');
+  await page.waitForSelector('.chip:has-text("替卦盘")');
+  await page.click('.seg button:has-text("下卦")');
+  await page.waitForSelector('.chip:has-text("下卦盘")');
+  await page.goto(BASE + '/#/ziwei');
+  await page.waitForSelector('.zw-main .bright');
+  await page.waitForSelector('.zw-flow');
+  await page.goto(BASE + '/#/almanac');
+  await page.waitForSelector('.cal button');
+  const dl = page.waitForEvent('download', { timeout: 10000 });
+  await page.click('button:has-text("导出到日历")');
+  const f = await dl;
+  if (!f.suggestedFilename().endsWith('.ics')) throw new Error('未导出 ics');
+});
+
+await step('风水', async () => {
+  await page.goto(BASE + '/#/fengshui');
+  await page.fill('.lp-side input[type=number]', '180');
+  await page.click('button:has-text("添加房间")');
+  await page.fill('input[aria-label="房间名"]', '主卧');
+  await page.selectOption('select[aria-label="方位"]', '坎');
+  await page.selectOption('select >> nth=-1', { index: 1 });
+  await page.click('button:has-text("开始分析")');
+  await page.waitForSelector('.luoshu', { timeout: 10000 });
+  if ((await page.locator('.fs-cell').count()) !== 9) throw new Error('方位建议应为 9 宫');
+  await page.waitForSelector('.insight .derive li');
+  await shot(page, '06-fengshui');
+});
+
+await step('手相（拍照识别 + 核对）', async () => {
+  await page.goto(BASE + '/#/xiang');
+  await page.check('text=我同意上传');
+  const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000010000000100806000000', 'hex');
+  const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  void png;
+  await page.setInputFiles('input[type=file]', { name: 'palm.png', mimeType: 'image/png', buffer: img });
+  await page.waitForSelector('text=识别把握', { timeout: 15000 });
+  await page.click('button.primary:has-text("生成解读")');
+  await page.waitForSelector('text=手相分析');
+  await shot(page, '07-xiang');
+});
+
+await step('记录与批注', async () => {
+  await page.goto(BASE + '/#/records');
+  await page.waitForSelector('table.plain a');
+  await page.click('button:has-text("我的批注")');
+  await page.waitForSelector('.reading');
+});
+
+await step('后台：品牌与模型供应商', async () => {
+  await page.goto(BASE + '/#/admin');
+  await page.waitForSelector('text=添加模型供应商');
+  await page.click('button[role=tab]:has-text("品牌")');
+  await page.fill('input[maxlength="20"]', '易道');
+  await page.click('button.primary:has-text("保存")');
+  await page.waitForSelector('text=已保存');
+  await page.waitForSelector('.brand-name:has-text("易道")');
+  await page.click('button[role=tab]:has-text("任务分配")');
+  await page.waitForSelector('text=主模型');
+  await page.click('button[role=tab]:has-text("数据统计")');
+  await page.waitForSelector('text=近 30 天 AI 调用');
+  await page.click('button[role=tab]:has-text("用户")');
+  await page.waitForSelector('button:has-text("重置密码")');
+  await page.click('button[role=tab]:has-text("安全日志")');
+  await page.waitForSelector('text=危机信号');
+  await shot(page, '08-admin');
+});
+
+await step('繁体与英文', async () => {
+  await page.goto(BASE + '/#/me');
+  await page.click('button:has-text("繁體中文")');
+  await page.goto(BASE + '/#/bazi');
+  await page.waitForSelector('text=命局分析'.replace('分析', '分析'));
+  const t = await page.textContent('body');
+  if (!t.includes('喜用神') || !t.includes('專業盤')) throw new Error('繁体未生效');
+  await shot(page, '09-hant');
+  await page.goto(BASE + '/#/luopan');
+  await page.waitForSelector('.compass-sum');
+  const lp = await page.textContent('main');
+  if (!lp.includes('離') || lp.includes('主平稳')) throw new Error('罗盘页繁体未生效');
+  await page.goto(BASE + '/#/me');
+  await page.click('button:has-text("English")');
+  await page.goto(BASE + '/#/');
+  await page.waitForTimeout(800);
+  await shot(page, '10-en');
+  await page.goto(BASE + '/#/luopan');
+  await page.waitForSelector('text=Eight Mansions');
+  await page.goto(BASE + '/#/me');
+  await page.click('button:has-text("简体中文")');
+});
+
+// 手机尺寸
+const m = await newPage(390, 844);
+await step('手机：首页、命盘、深色模式', async () => {
+  await m.goto(BASE + '/#/');
+  await m.waitForSelector('.tabbar');
+  await shot(m, '11-mobile-home');
+  await m.goto(BASE + '/#/me');
+  await m.click('button:has-text("深色")');
+  await m.goto(BASE + '/#/almanac');
+  await m.waitForSelector('.cal button');
+  await shot(m, '12-mobile-dark-almanac');
+});
+
+await browser.close();
+const uniq = [...new Set(errors)].filter((e) => !e.includes('favicon'));
+console.log('\n控制台错误：', uniq.length ? '\n' + uniq.join('\n') : '无');
+console.log('失败步骤：', fails.length ? '\n' + fails.join('\n') : '无');
+process.exit(fails.length || uniq.length ? 1 : 0);

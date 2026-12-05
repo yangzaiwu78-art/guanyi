@@ -1,0 +1,344 @@
+// 移动端核心：主题、API 客户端、全局状态、通用组件（与网页端共用引擎与客户端包）
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme,
+  type StyleProp, type TextStyle, type ViewStyle,
+} from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import * as Localization from 'expo-localization';
+import Constants from 'expo-constants';
+import Svg, { Rect, Text as SvgText } from 'react-native-svg';
+import { CLICKABLE_TERMS, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type T } from '@yijing/client';
+
+// ---------- 主题（与网页端同一套新中式色板） ----------
+export const palettes = {
+  light: { bg: '#eef1f0', paper: '#fbfbf8', ink: '#2b3440', soft: '#5d6873', line: '#d3dadb', blue: '#2e5e6e', red: '#b5302a', gold: '#b8921f', mu: '#4e7d5b', huo: '#b5302a', tu: '#9a6b3e', jin: '#8a7d3c', shui: '#2b4a6b' },
+  dark: { bg: '#161b21', paper: '#1d232a', ink: '#e4e7e4', soft: '#9aa4ab', line: '#333c45', blue: '#7fb3c2', red: '#d4544b', gold: '#d9b54a', mu: '#7fb08b', huo: '#e0675e', tu: '#c99a6c', jin: '#c7b56a', shui: '#7c9fc7' },
+};
+export type Palette = typeof palettes.light;
+export const SERIF = Platform.select({ ios: 'Songti SC', android: 'serif', default: 'serif' });
+export const elColor = (c: Palette, e: string) => ({ 木: c.mu, 火: c.huo, 土: c.tu, 金: c.jin, 水: c.shui } as Record<string, string>)[e] || c.ink;
+
+// ---------- 客户端 ----------
+let token: string | null = null;
+let lang: Lang = 'zh-Hans';
+export const api = createClient({
+  baseUrl: (Constants.expoConfig?.extra as any)?.apiBase || 'http://localhost:8787',
+  getToken: () => token,
+  setToken: (t) => { token = t; if (t) SecureStore.setItemAsync('token', t); else SecureStore.deleteItemAsync('token'); },
+  getLang: () => lang,
+});
+setTxPoster((p, b) => api.post(p, b));
+
+export interface Profile { id: string; name: string; relation: string; gender: 'male' | 'female'; birth: any }
+interface AppState {
+  ready: boolean; c: Palette; t: T; lang: Lang; setLang: (l: Lang) => void;
+  user: any; refreshUser: () => Promise<void>; config: any; profiles: Profile[]; refreshProfiles: () => Promise<void>; ask: (a: Anchor) => void;
+}
+const Ctx = createContext<AppState>(null as any);
+export const useApp = () => useContext(Ctx);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const scheme = useColorScheme();
+  const c = scheme === 'dark' ? palettes.dark : palettes.light;
+  const [ready, setReady] = useState(false);
+  const [langS, setLangS] = useState<Lang>('zh-Hans');
+  const [user, setUser] = useState<any>(null);
+  const [config, setConfig] = useState<any>(null);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
+  const t = useMemo(() => makeT(langS), [langS]);
+  const refreshUser = useCallback(async () => setUser(await api.get('/api/me')), []);
+  const refreshProfiles = useCallback(async () => setProfiles(await api.get('/api/profiles')), []);
+  useEffect(() => {
+    (async () => {
+      token = await SecureStore.getItemAsync('token');
+      const saved = (await SecureStore.getItemAsync('lang')) as Lang | null;
+      const loc = Localization.getLocales()[0];
+      lang = saved || (loc?.languageCode === 'zh' ? (['TW', 'HK', 'MO'].includes(loc.regionCode || '') ? 'zh-Hant' : 'zh-Hans') : 'en');
+      setLangS(lang);
+      try { setConfig(await api.get('/api/public/config')); await refreshUser(); await refreshProfiles(); } catch { /* 离线时稍后重试 */ }
+      setReady(true);
+    })();
+  }, [refreshUser, refreshProfiles]);
+  const setLang = (l: Lang) => {
+    lang = l; setLangS(l); SecureStore.setItemAsync('lang', l);
+    api.put('/api/me', { lang: l }).catch(() => {});
+    api.get('/api/public/config').then(setConfig).catch(() => {});
+    refreshProfiles().catch(() => {});
+  };
+  return (
+    <Ctx.Provider value={{ ready, c, t, lang: langS, setLang, user, refreshUser, config, profiles, refreshProfiles, ask: setAnchor }}>
+      {children}
+      <ChatModal anchor={anchor} onClose={() => setAnchor(null)} onAsk={setAnchor} />
+    </Ctx.Provider>
+  );
+}
+
+export function useLoad<R>(fn: () => Promise<R>, deps: unknown[]) {
+  const [data, setData] = useState<R | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const reload = useCallback(() => { setLoading(true); setError(''); return fn().then(setData).catch((e) => setError(e.message)).finally(() => setLoading(false)); /* eslint-disable-next-line */ }, deps);
+  useEffect(() => { reload(); }, [reload]);
+  return { data, error, loading, reload, setData };
+}
+
+// ---------- 通用组件 ----------
+export function Screen({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
+  const { c, t } = useApp();
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', borderBottomWidth: 1, borderColor: c.line, paddingBottom: 8, marginBottom: 12 }}>
+        <Text style={{ fontFamily: SERIF, fontSize: 26, fontWeight: '700', color: c.ink, letterSpacing: 2 }}>{t(title)}</Text>
+        {sub ? <Text style={{ marginLeft: 10, color: c.soft, fontSize: 14 }}>{t(sub)}</Text> : null}
+      </View>
+      {children}
+    </ScrollView>
+  );
+}
+export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { c } = useApp();
+  return <View style={[{ backgroundColor: c.paper, borderColor: c.line, borderWidth: 1, borderRadius: 4, padding: 14, marginBottom: 12 }, style]}>{children}</View>;
+}
+export function H({ children, style }: { children: React.ReactNode; style?: StyleProp<TextStyle> }) {
+  const { c } = useApp();
+  return <Text style={[{ fontFamily: SERIF, fontSize: 18, fontWeight: '600', color: c.ink, marginBottom: 6 }, style]}>{children}</Text>;
+}
+export function P({ children, soft, small, style }: { children: React.ReactNode; soft?: boolean; small?: boolean; style?: StyleProp<TextStyle> }) {
+  const { c } = useApp();
+  return <Text style={[{ color: soft ? c.soft : c.ink, fontSize: small ? 13 : 15, lineHeight: small ? 20 : 24 }, style]}>{children}</Text>;
+}
+export function Btn({ title, onPress, primary, disabled, small }: { title: string; onPress: () => void; primary?: boolean; disabled?: boolean; small?: boolean }) {
+  const { c, t } = useApp();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled}
+      style={({ pressed }) => ({ backgroundColor: primary ? c.red : c.paper, borderColor: primary ? c.red : c.line, borderWidth: 1, borderRadius: 4, paddingVertical: small ? 6 : 10, paddingHorizontal: small ? 10 : 16, opacity: disabled ? 0.5 : pressed ? 0.8 : 1, alignItems: 'center', marginRight: 8, marginBottom: 8 })}>
+      <Text style={{ color: primary ? '#fff' : c.ink, fontSize: small ? 13 : 15 }}>{t(title)}</Text>
+    </Pressable>
+  );
+}
+export function Seg<V extends string>({ value, options, onChange }: { value: V; options: [V, string][]; onChange: (v: V) => void }) {
+  const { c, t } = useApp();
+  return (
+    <View style={{ flexDirection: 'row', borderWidth: 1, borderColor: c.line, borderRadius: 4, overflow: 'hidden', alignSelf: 'flex-start', marginBottom: 10 }}>
+      {options.map(([v, l]) => (
+        <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === value }} onPress={() => onChange(v)} style={{ paddingVertical: 8, paddingHorizontal: 14, backgroundColor: v === value ? c.ink : c.paper }}>
+          <Text style={{ color: v === value ? c.paper : c.ink }}>{t(l)}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+export function Field({ label, ...rest }: { label: string } & React.ComponentProps<typeof TextInput>) {
+  const { c, t } = useApp();
+  return (
+    <View style={{ marginBottom: 10 }}>
+      <Text style={{ color: c.soft, fontSize: 13, marginBottom: 4 }}>{t(label)}</Text>
+      <TextInput placeholderTextColor={c.soft} {...rest} style={[{ borderWidth: 1, borderColor: c.line, borderRadius: 4, paddingHorizontal: 10, paddingVertical: 8, color: c.ink, backgroundColor: c.paper, fontSize: 15 }, rest.style]} />
+    </View>
+  );
+}
+export function Choice<V extends string>({ label, value, options, onChange }: { label: string; value: V; options: { v: V; l: string }[]; onChange: (v: V) => void }) {
+  const { c, t } = useApp();
+  return (
+    <View style={{ marginBottom: 10 }}>
+      <Text style={{ color: c.soft, fontSize: 13, marginBottom: 4 }}>{t(label)}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        {options.map((o) => (
+          <Pressable key={o.v} onPress={() => onChange(o.v)} accessibilityState={{ selected: o.v === value }}
+            style={{ borderWidth: 1, borderColor: o.v === value ? c.blue : c.line, backgroundColor: o.v === value ? c.blue : c.paper, borderRadius: 3, paddingVertical: 6, paddingHorizontal: 10, marginRight: 6, marginBottom: 6 }}>
+            <Text style={{ color: o.v === value ? c.paper : c.ink, fontSize: 14 }}>{o.l}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+export const Loading = () => { const { c } = useApp(); return <ActivityIndicator color={c.blue} style={{ margin: 16 }} />; };
+export const Err = ({ msg }: { msg?: string }) => { const { c } = useApp(); return msg ? <Text style={{ color: c.red, marginVertical: 6 }}>{msg}</Text> : null; };
+
+export function Ask({ anchor }: { anchor: Anchor }) {
+  const { c, ask, t } = useApp();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={t('追问：{x}', { x: anchor.label })} onPress={() => ask(anchor)} hitSlop={8}
+      style={{ borderWidth: 1, borderColor: c.line, width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 2, marginLeft: 6 }}>
+      <Text style={{ fontFamily: SERIF, fontSize: 12, color: c.blue }}>问</Text>
+    </Pressable>
+  );
+}
+export function Scores({ s }: { s: any }) {
+  const { c, t } = useApp();
+  return (
+    <View>{([['综合', s.overall], ['事业', s.career], ['财运', s.wealth], ['感情', s.love], ['健康', s.health]] as [string, number][]).map(([k, v]) => (
+      <View key={k} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+        <Text style={{ width: 56, color: c.ink }}>{t(k)}</Text>
+        <View style={{ flex: 1, height: 6, backgroundColor: c.line, borderRadius: 3 }}><View style={{ width: `${v}%`, height: 6, backgroundColor: c.blue, borderRadius: 3 }} /></View>
+        <Text style={{ width: 32, textAlign: 'right', color: c.ink }}>{v}</Text>
+      </View>
+    ))}</View>
+  );
+}
+export function Hexagram({ lines, moving = [], size = 90 }: { lines: number[]; moving?: number[]; size?: number }) {
+  const { c } = useApp();
+  const w = size * 0.9, gap = size / 6, th = gap * 0.42;
+  return (
+    <Svg width={w + 20} height={size}>
+      {lines.map((l, i) => {
+        const y = size - (i + 1) * gap + gap * 0.3;
+        return (
+          <React.Fragment key={i}>
+            {l ? <Rect x={0} y={y} width={w} height={th} fill={c.ink} /> : <><Rect x={0} y={y} width={w * 0.42} height={th} fill={c.ink} /><Rect x={w * 0.58} y={y} width={w * 0.42} height={th} fill={c.ink} /></>}
+            {moving.includes(i + 1) && <SvgText x={w + 5} y={y + th} fontSize={th * 1.6} fill={c.red}>{l ? '○' : '×'}</SvgText>}
+          </React.Fragment>
+        );
+      })}
+    </Svg>
+  );
+}
+
+// ---------- Markdown（解读所需子集） ----------
+export function Markdown({ text, onTerm, sectionAsk }: { text: string; onTerm?: (t: string) => void; sectionAsk?: (title: string, body: string) => Anchor }) {
+  const { c } = useApp();
+  const lines = text.split('\n');
+  const termRe = useMemo(() => new RegExp(`(${CLICKABLE_TERMS.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g'), []);
+  const inline = (s: string, key: string) => {
+    const parts = s.split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((p, i) => {
+      if (/^\*\*.+\*\*$/.test(p)) return <Text key={`${key}b${i}`} style={{ fontWeight: '700' }}>{p.slice(2, -2)}</Text>;
+      if (!onTerm) return p;
+      const segs = p.split(termRe);
+      return segs.map((sg, j) => (j % 2 === 1 ? <Text key={`${key}t${i}${j}`} onPress={() => onTerm(sg)} style={{ color: c.blue, textDecorationLine: 'underline', textDecorationStyle: 'dotted' }}>{sg}</Text> : sg));
+    });
+  };
+  return (
+    <View>
+      {lines.map((ln, k) => {
+        const s = ln.trim();
+        if (!s) return null;
+        if (s.startsWith('## ')) {
+          const title = s.slice(3);
+          let body = '';
+          for (let j = k + 1; j < lines.length && !lines[j].startsWith('## '); j++) body += lines[j] + '\n';
+          return <View key={k} style={{ flexDirection: 'row', alignItems: 'center', marginTop: 14, marginBottom: 4 }}><Text style={{ fontFamily: SERIF, fontSize: 17, fontWeight: '600', color: c.ink }}>{title}</Text>{sectionAsk && <Ask anchor={sectionAsk(title, body.trim())} />}</View>;
+        }
+        if (s.startsWith('### ')) return <Text key={k} style={{ fontFamily: SERIF, fontSize: 16, fontWeight: '600', color: c.ink, marginTop: 10 }}>{s.slice(4)}</Text>;
+        if (s.startsWith('> ')) return <Text key={k} style={{ color: c.soft, borderLeftWidth: 2, borderColor: c.line, paddingLeft: 10, marginVertical: 6, fontSize: 14 }}>{inline(s.slice(2), `${k}`)}</Text>;
+        if (/^[-*] /.test(s)) return <Text key={k} style={{ color: c.ink, fontSize: 15, lineHeight: 24, paddingLeft: 8 }}>· {inline(s.slice(2), `${k}`)}</Text>;
+        return <Text key={k} style={{ color: c.ink, fontSize: 15, lineHeight: 24, marginVertical: 3 }}>{inline(s, `${k}`)}</Text>;
+      })}
+    </View>
+  );
+}
+
+export function Reading({ kind, refId, extra, label }: { kind: string; refId: string; extra?: Record<string, unknown>; label?: string }) {
+  const { c, t, ask, lang } = useApp();
+  const [text, setText] = useState('');
+  const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const [err, setErr] = useState('');
+  const [meta, setMeta] = useState<any>(null);
+  const ab = useRef<{ abort?: () => void }>({});
+  useEffect(() => { setText(''); setState('idle'); return () => ab.current.abort?.(); }, [kind, refId, lang, JSON.stringify(extra)]);
+  const run = async (force = false) => {
+    setText(''); setErr(''); setState('loading');
+    const body = { kind, ...(['bazi', 'liunian', 'daily', 'career', 'health', 'love', 'ziwei'].includes(kind) ? { profileId: refId } : { recordId: refId }), ...extra, force };
+    try {
+      await api.stream('/api/ai/reading', body, (e) => {
+        if (e.type === 'delta') setText((x) => x + (e.text || ''));
+        if (e.type === 'done') { setMeta(e); setState('done'); }
+        if (e.type === 'error') { setErr(e.message || ''); setState('error'); }
+      }, ab.current);
+    } catch (e) { setErr((e as Error).message); setState('error'); }
+  };
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <H style={{ marginBottom: 0 }}>{t(label || 'AI 解读')}</H>
+        {state === 'idle' && <Btn primary title="生成解读" onPress={() => run()} />}
+        {state === 'done' && <Btn small title="重新生成" onPress={() => run(true)} />}
+        {state === 'loading' && <ActivityIndicator color={c.blue} />}
+      </View>
+      <Err msg={err} />
+      {!!text && <Markdown text={text} sectionAsk={state === 'done' ? (title, body) => ({ kind, refId, itemKey: `section:${title}`, label: title, value: body.slice(0, 1200), year: extra?.year as number }) : undefined} onTerm={state === 'done' ? (term) => ask({ kind, refId, itemKey: `term:${term}`, label: term }) : undefined} />}
+      {state === 'done' && meta && <P small soft style={{ marginTop: 8 }}>{t('AI 生成')} · {meta.model}</P>}
+    </Card>
+  );
+}
+
+function ChatModal({ anchor, onClose, onAsk }: { anchor: Anchor | null; onClose: () => void; onAsk: (a: Anchor) => void }) {
+  const { c, t } = useApp();
+  const [msgs, setMsgs] = useState<{ id?: string; role: string; content: string; saved?: boolean }[]>([]);
+  const [conv, setConv] = useState<string | null>(null);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const scroll = useRef<ScrollView>(null);
+  useEffect(() => { setMsgs([]); setConv(null); setErr(''); }, [anchor]);
+  if (!anchor) return null;
+  const send = async (q: string) => {
+    if (!q.trim() || busy) return;
+    setInput(''); setBusy(true); setErr('');
+    setMsgs((m) => [...m, { role: 'user', content: q }, { role: 'assistant', content: '' }]);
+    try {
+      await api.stream('/api/ai/chat', conv ? { conversationId: conv, message: q } : { anchor, message: q }, (e) => {
+        if (e.type === 'start') setConv(e.conversationId as string);
+        if (e.type === 'delta') setMsgs((m) => { const x = m.slice(); x[x.length - 1] = { ...x[x.length - 1], content: x[x.length - 1].content + e.text }; return x; });
+        if (e.type === 'done') setMsgs((m) => { const x = m.slice(); x[x.length - 1] = { ...x[x.length - 1], id: e.messageId as string }; return x; });
+        if (e.type === 'error') setErr(e.message || '');
+      });
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  return (
+    <Modal visible animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet">
+      <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={{ flexDirection: 'row', padding: 16, borderBottomWidth: 1, borderColor: c.line, alignItems: 'flex-start' }}>
+          <View style={{ borderWidth: 2, borderColor: c.red, width: 36, height: 36, alignItems: 'center', justifyContent: 'center', marginRight: 10 }}><Text style={{ color: c.red, fontFamily: SERIF, fontWeight: '700' }}>问</Text></View>
+          <View style={{ flex: 1 }}><H style={{ marginBottom: 2 }}>{anchor.label}</H>{anchor.value ? <P small soft>{String(anchor.value).slice(0, 120)}</P> : null}</View>
+          <Pressable onPress={onClose} accessibilityLabel={t('关闭')} hitSlop={10}><Text style={{ fontSize: 20, color: c.soft }}>✕</Text></Pressable>
+        </View>
+        <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+          {!msgs.length && <View><P soft small>{t('可以直接选一个问题，或在下方输入你想问的：')}</P>{suggestQuestions(anchor).map((q) => <Btn key={q} title={q} onPress={() => send(t(q))} />)}</View>}
+          {msgs.map((m, i) => (
+            <View key={i} style={{ marginBottom: 12, alignItems: m.role === 'user' ? 'flex-end' : 'stretch' }}>
+              {m.role === 'user' ? <View style={{ backgroundColor: c.bg, borderRadius: 4, padding: 8, maxWidth: '85%' }}><P>{m.content}</P></View> : (
+                <View>
+                  <Markdown text={m.content || '…'} onTerm={!busy ? (term) => onAsk({ ...anchor, itemKey: `term:${term}`, label: term, value: undefined, basis: undefined }) : undefined} />
+                  {m.id && <Pressable onPress={async () => { await api.post(`/api/messages/${m.id}/note`, { saved: !m.saved }); setMsgs((x) => x.map((y, j) => (j === i ? { ...y, saved: !y.saved } : y))); }}><Text style={{ color: c.blue, marginTop: 4 }}>{m.saved ? t('已收藏为批注') : t('收藏为批注')}</Text></Pressable>}
+                </View>
+              )}
+            </View>
+          ))}
+          <Err msg={err} />
+        </ScrollView>
+        <View style={{ flexDirection: 'row', padding: 12, borderTopWidth: 1, borderColor: c.line }}>
+          <TextInput value={input} onChangeText={setInput} placeholder={t('继续追问…')} placeholderTextColor={c.soft} maxLength={1000} onSubmitEditing={() => send(input)}
+            style={{ flex: 1, borderWidth: 1, borderColor: c.line, borderRadius: 4, paddingHorizontal: 10, color: c.ink, marginRight: 8 }} />
+          <Btn primary title="发送" onPress={() => send(input)} disabled={busy || !input.trim()} />
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+export function ProfileSelect({ value, onChange, label = '选择档案', filter }: { value: string; onChange: (v: string) => void; label?: string; filter?: (p: Profile) => boolean }) {
+  const { profiles } = useApp();
+  const list = filter ? profiles.filter(filter) : profiles;
+  return <Choice label={label} value={value} options={list.map((p) => ({ v: p.id, l: p.name }))} onChange={onChange} />;
+}
+export const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const styles = StyleSheet.create({ row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' } });
+
+/** 正文翻译：繁体本机转换，英文由模型翻译并缓存 */
+export function useTx() {
+  const { lang } = useApp();
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => onTx(bump), []);
+  return useCallback((s?: string | null) => tx(lang as Lang, s), [lang]);
+}
+export function TxNote() {
+  const { lang, t, c } = useApp();
+  useTx();
+  if (lang !== 'en' || !txState.unavailable) return null;
+  return <Text style={{ color: c.soft, fontSize: 12, marginBottom: 6 }}>{t('Detailed text stays in Chinese until an AI model is connected (Me → Model settings, or ask the admin). Interface labels are already in English.')}</Text>;
+}

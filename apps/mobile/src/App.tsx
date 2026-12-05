@@ -1,0 +1,57 @@
+import React from 'react';
+import { Text } from 'react-native';
+import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { AppProvider, Loading, SERIF, useApp } from './core';
+import { AlmanacScreen, BaziScreen, DivineResultScreen, DivineScreen, HomeScreen } from './screens/main';
+import { CompassScreen } from './screens/compass';
+import { ShishiScreen } from './screens/shishi';
+import { ZiweiScreen, FengshuiScreen, HehunScreen, MeScreen, NamingScreen, ProfilesScreen, RecordsScreen, ToolsScreen, XiangScreen } from './screens/tools';
+
+const Tab = createBottomTabNavigator();
+const Stack = createNativeStackNavigator();
+const TABS: [string, React.ComponentType<any>, string, string][] = [
+  ['Home', HomeScreen, '今', '今日'], ['Bazi', BaziScreen, '命', '命盘'], ['Divine', DivineScreen, '卜', '占卜'], ['Almanac', AlmanacScreen, '历', '黄历'], ['Tools', ToolsScreen, '器', '工具'], ['Me', MeScreen, '我', '我的'],
+];
+
+function Tabs() {
+  const { c, t } = useApp();
+  return (
+    <Tab.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: c.red, tabBarInactiveTintColor: c.soft, tabBarStyle: { backgroundColor: c.paper, borderTopColor: c.line } }}>
+      {TABS.map(([name, comp, glyph, label]) => (
+        <Tab.Screen key={name} name={name} component={comp} options={{ tabBarLabel: t(label), tabBarIcon: ({ color }) => <Text style={{ fontFamily: SERIF, fontSize: 18, color }}>{glyph}</Text> }} />
+      ))}
+    </Tab.Navigator>
+  );
+}
+
+function Root() {
+  const { ready, c, t } = useApp();
+  if (!ready) return <Loading />;
+  const base = c.bg === '#161b21' ? DarkTheme : DefaultTheme;
+  return (
+    <NavigationContainer theme={{ ...base, colors: { ...base.colors, background: c.bg, card: c.paper, text: c.ink, border: c.line, primary: c.red } }}>
+      <StatusBar style={c.bg === '#161b21' ? 'light' : 'dark'} />
+      <Stack.Navigator screenOptions={{ headerTintColor: c.ink, headerStyle: { backgroundColor: c.paper }, headerTitleStyle: { fontFamily: SERIF } }}>
+        <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
+        <Stack.Screen name="DivineResult" component={DivineResultScreen} options={{ title: t('卦象') }} />
+        <Stack.Screen name="Hehun" component={HehunScreen} options={{ title: t('合婚 · 配对') }} />
+        <Stack.Screen name="Ziwei" component={ZiweiScreen} options={{ title: t('紫微斗数') }} />
+        <Stack.Screen name="Naming" component={NamingScreen} options={{ title: t('起名') }} />
+        <Stack.Screen name="Compass" component={CompassScreen} options={{ title: t('风水罗盘') }} />
+        <Stack.Screen name="Shishi" component={ShishiScreen} options={{ title: t('奇门 · 六壬') }} />
+        <Stack.Screen name="Fengshui" component={FengshuiScreen} options={{ title: t('风水') }} />
+        <Stack.Screen name="Xiang" component={XiangScreen} options={{ title: t('相学') }} />
+        <Stack.Screen name="Profiles" component={ProfilesScreen} options={{ title: t('档案') }} />
+        <Stack.Screen name="Records" component={RecordsScreen} options={{ title: t('记录') }} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
+
+export default function App() {
+  return <SafeAreaProvider><AppProvider><Root /></AppProvider></SafeAreaProvider>;
+}

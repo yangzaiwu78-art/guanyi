@@ -1,0 +1,12 @@
+node_modules
+data
+dist
+apps/web/dist
+.env
+scratch
+*.log
+apps/mobile/android
+apps/mobile/ios
+apps/mobile/.expo
+.expo
+builds/
