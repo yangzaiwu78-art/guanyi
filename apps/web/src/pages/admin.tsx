@@ -245,7 +245,7 @@ function Settings() {
         <label className="field">{t('图片保留天数')}<input type="number" min={1} max={365} value={s.data.imageRetentionDays} onChange={(e) => set('imageRetentionDays', Number(e.target.value))} style={{ width: 110 }} /></label>
       </div>
       <label className="check" style={{ marginTop: '.75rem' }}><input type="checkbox" checked={s.data.fallbackToTemplate} onChange={(e) => set('fallbackToTemplate', e.target.checked)} />{t('所有模型都失败时，回落到离线模板解读')}</label>
-      <label className="check" style={{ marginTop: '.5rem' }}><input type="checkbox" checked={s.data.allowUserModels} onChange={(e) => set('allowUserModels', e.target.checked)} />{t('允许注册用户在「我的 → 模型设置」填写自己的 API Key 与模型（只供本人使用，不占用站点次数）')}</label>
+      <label className="check" style={{ marginTop: '.5rem' }}><input type="checkbox" checked={s.data.allowUserModels} onChange={(e) => set('allowUserModels', e.target.checked)} />{t('允许用户（包括未登录的游客）在「我的 → 模型设置」填写自己的 API Key 与模型（只供本人使用，不占用站点次数）')}</label>
       <label className="field" style={{ marginTop: '.75rem' }}>{t('免责声明（显示在每页底部）')}<textarea value={s.data.disclaimer} onChange={(e) => set('disclaimer', e.target.value)} /></label>
       <label className="field" style={{ marginTop: '.75rem' }}>{t('模型公示（大陆版须填写所用模型名称及备案号 / 登记编号）')}<input value={s.data.modelDisclosure} onChange={(e) => set('modelDisclosure', e.target.value)} placeholder={t('例：本服务使用 XXX 大模型，备案号 XXX')} /></label>
       <label className="field" style={{ marginTop: '.75rem' }}>{t('危机干预回复（用户流露轻生念头时显示，请核实各地热线号码）')}<textarea value={s.data.crisisMessage} onChange={(e) => set('crisisMessage', e.target.value)} style={{ minHeight: 180 }} /></label>

@@ -338,6 +338,20 @@ await step('替卦、紫微庙旺、日历导出', async () => {
   if (!f.suggestedFilename().endsWith('.ics')) throw new Error('未导出 ics');
 });
 
+await step('未登录也能设置模型', async () => {
+  const g = await newPage(1200, 900);
+  await g.goto(BASE + '/#/me?model');
+  await g.waitForSelector('#model select');
+  await g.waitForSelector('#model >> text=未登录也可以设置');
+  await g.selectOption('#model select >> nth=0', 'custom');
+  await g.fill('#model input[placeholder*="https"]', 'http://127.0.0.1:9/v1');
+  await g.fill('#model input[type=password]', 'sk-test-guest');
+  await g.click('#model button:has-text("保存")');
+  await g.waitForSelector('#model >> text=已保存');
+  await g.waitForSelector('#model input[type=password][placeholder*="****"]');
+  await g.close();
+});
+
 await step('风水', async () => {
   await page.goto(BASE + '/#/fengshui');
   await page.fill('.lp-side input[type=number]', '180');

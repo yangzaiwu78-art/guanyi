@@ -8,6 +8,9 @@ import * as SecureStore from 'expo-secure-store';
 import * as Localization from 'expo-localization';
 import Constants from 'expo-constants';
 import Svg, { Rect, Text as SvgText } from 'react-native-svg';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { createLocalBackend, setHttpTransport, xhrTransport } from '@yijing/core';
 import { CLICKABLE_TERMS, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type T } from '@yijing/client';
 
 // ---------- 主题（与网页端同一套新中式色板） ----------
@@ -20,10 +23,22 @@ export const SERIF = Platform.select({ ios: 'Songti SC', android: 'serif', defau
 export const elColor = (c: Palette, e: string) => ({ 木: c.mu, 火: c.huo, 土: c.tu, 金: c.jin, 水: c.shui } as Record<string, string>)[e] || c.ink;
 
 // ---------- 客户端 ----------
+// 运行模式：local（默认，本机模式：不需要服务器、不需要登录，手机直接连模型服务商）或 server（连接自建服务器，可登录同步）
+// 切换方法：app.json → expo.extra.mode 改为 "server" 并填写 apiBase，重新打包即可。
+const extra = (Constants.expoConfig?.extra || {}) as { mode?: string; apiBase?: string; region?: 'global' | 'cn' };
+export const MODE: 'local' | 'server' = extra.mode === 'server' && extra.apiBase ? 'server' : 'local';
 let token: string | null = null;
 let lang: Lang = 'zh-Hans';
-export const api = createClient({
-  baseUrl: (Constants.expoConfig?.extra as any)?.apiBase || 'http://localhost:8787',
+/** API Key 存在系统钥匙串（SecureStore 单条有大小限制，只存模型设置） */
+const secureKV = {
+  getItem: (k: string) => SecureStore.getItemAsync(k.replace(/[^\w.-]/g, '_')),
+  setItem: (k: string, v: string) => SecureStore.setItemAsync(k.replace(/[^\w.-]/g, '_'), v),
+  removeItem: (k: string) => SecureStore.deleteItemAsync(k.replace(/[^\w.-]/g, '_')),
+};
+if (MODE === 'local') setHttpTransport(xhrTransport); // React Native 的 fetch 不支持流式读取，改用 XHR 逐段接收
+export const localBackend = MODE === 'local' ? createLocalBackend({ storage: AsyncStorage, secure: secureKV, region: extra.region, getLang: () => lang }) : null;
+export const api: Pick<ReturnType<typeof createClient>, 'request' | 'stream' | 'ensureToken' | 'get' | 'post' | 'put' | 'del' | 'login' | 'register' | 'logout'> = localBackend || createClient({
+  baseUrl: extra.apiBase || 'http://localhost:8787',
   getToken: () => token,
   setToken: (t) => { token = t; if (t) SecureStore.setItemAsync('token', t); else SecureStore.deleteItemAsync('token'); },
   getLang: () => lang,
@@ -36,6 +51,8 @@ interface AppState {
   user: any; refreshUser: () => Promise<void>; config: any; profiles: Profile[]; refreshProfiles: () => Promise<void>; ask: (a: Anchor) => void;
 }
 const Ctx = createContext<AppState>(null as any);
+/** 页面没有导航栏时（底部标签页），内容需要让出状态栏、刘海和灵动岛的位置 */
+export const TopInset = createContext(false);
 export const useApp = () => useContext(Ctx);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -52,7 +69,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const refreshProfiles = useCallback(async () => setProfiles(await api.get('/api/profiles')), []);
   useEffect(() => {
     (async () => {
-      token = await SecureStore.getItemAsync('token');
+      if (MODE === 'server') token = await SecureStore.getItemAsync('token');
       const saved = (await SecureStore.getItemAsync('lang')) as Lang | null;
       const loc = Localization.getLocales()[0];
       lang = saved || (loc?.languageCode === 'zh' ? (['TW', 'HK', 'MO'].includes(loc.regionCode || '') ? 'zh-Hant' : 'zh-Hans') : 'en');
@@ -87,14 +104,18 @@ export function useLoad<R>(fn: () => Promise<R>, deps: unknown[]) {
 // ---------- 通用组件 ----------
 export function Screen({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   const { c, t } = useApp();
+  const ins = useSafeAreaInsets();
+  const top = useContext(TopInset);
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: top ? ins.top : 0, paddingLeft: ins.left, paddingRight: ins.right }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 48 + (top ? 0 : ins.bottom) }} keyboardShouldPersistTaps="handled">
       <View style={{ flexDirection: 'row', alignItems: 'baseline', borderBottomWidth: 1, borderColor: c.line, paddingBottom: 8, marginBottom: 12 }}>
         <Text style={{ fontFamily: SERIF, fontSize: 26, fontWeight: '700', color: c.ink, letterSpacing: 2 }}>{t(title)}</Text>
         {sub ? <Text style={{ marginLeft: 10, color: c.soft, fontSize: 14 }}>{t(sub)}</Text> : null}
       </View>
       {children}
     </ScrollView>
+    </View>
   );
 }
 export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -273,6 +294,7 @@ function ChatModal({ anchor, onClose, onAsk }: { anchor: Anchor | null; onClose:
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const scroll = useRef<ScrollView>(null);
+  const ins = useSafeAreaInsets();
   useEffect(() => { setMsgs([]); setConv(null); setErr(''); }, [anchor]);
   if (!anchor) return null;
   const send = async (q: string) => {
@@ -290,9 +312,9 @@ function ChatModal({ anchor, onClose, onAsk }: { anchor: Anchor | null; onClose:
     setBusy(false);
   };
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet">
+    <Modal visible animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet" statusBarTranslucent>
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={{ flexDirection: 'row', padding: 16, borderBottomWidth: 1, borderColor: c.line, alignItems: 'flex-start' }}>
+        <View style={{ flexDirection: 'row', padding: 16, paddingTop: Platform.OS === 'ios' ? 16 : 16 + ins.top, borderBottomWidth: 1, borderColor: c.line, alignItems: 'flex-start' }}>
           <View style={{ borderWidth: 2, borderColor: c.red, width: 36, height: 36, alignItems: 'center', justifyContent: 'center', marginRight: 10 }}><Text style={{ color: c.red, fontFamily: SERIF, fontWeight: '700' }}>问</Text></View>
           <View style={{ flex: 1 }}><H style={{ marginBottom: 2 }}>{anchor.label}</H>{anchor.value ? <P small soft>{String(anchor.value).slice(0, 120)}</P> : null}</View>
           <Pressable onPress={onClose} accessibilityLabel={t('关闭')} hitSlop={10}><Text style={{ fontSize: 20, color: c.soft }}>✕</Text></Pressable>
@@ -311,7 +333,7 @@ function ChatModal({ anchor, onClose, onAsk }: { anchor: Anchor | null; onClose:
           ))}
           <Err msg={err} />
         </ScrollView>
-        <View style={{ flexDirection: 'row', padding: 12, borderTopWidth: 1, borderColor: c.line }}>
+        <View style={{ flexDirection: 'row', padding: 12, paddingBottom: 12 + ins.bottom, borderTopWidth: 1, borderColor: c.line }}>
           <TextInput value={input} onChangeText={setInput} placeholder={t('继续追问…')} placeholderTextColor={c.soft} maxLength={1000} onSubmitEditing={() => send(input)}
             style={{ flex: 1, borderWidth: 1, borderColor: c.line, borderRadius: 4, paddingHorizontal: 10, color: c.ink, marginRight: 8 }} />
           <Btn primary title="发送" onPress={() => send(input)} disabled={busy || !input.trim()} />

@@ -128,9 +128,10 @@ function ModelSettings() {
       </p>
       <p className="small muted">{t('在这里填写你自己的 API Key 并选择模型，解读和追问会优先使用你的模型（只供你本人使用，不占用站点的每日次数）。Key 在服务器端加密保存，页面上只显示掩码。')}</p>
       {!d.data.allowed ? (
-        <p className="notice small">{user?.isGuest ? t('请先在上方注册账号，再设置自己的模型。') : t('管理员已关闭个人模型设置。')}</p>
+        <p className="notice small">{t('管理员已关闭个人模型设置。')}</p>
       ) : (
         <>
+          {d.data.guest && <p className="small muted">{t('未登录也可以设置：Key 保存在这台设备的游客账号里（加密保存）。注册后会自动保留；如果清除浏览器数据或换设备，需要重新填写。')}</p>}
           <div className="row">
             <label className="field">{t('供应商')}<select value={f.preset} onChange={(e) => { setF({ ...f, preset: e.target.value, baseUrl: '', model: '', visionModel: '' }); setModels([]); }}>{d.data.presets.map((p: any) => <option key={p.key} value={p.key}>{p.name}</option>)}</select></label>
             {(preset?.key === 'custom' || preset?.kind === 'openai') && <label className="field" style={{ flex: 1, minWidth: 240 }}>{t('接口地址')}<input value={f.baseUrl} placeholder={preset?.baseUrl || 'https://…/v1'} onChange={(e) => setF({ ...f, baseUrl: e.target.value })} /></label>}

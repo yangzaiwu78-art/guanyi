@@ -336,8 +336,16 @@ test('各结果附吉凶一览、推演过程与规避方案', async () => {
 });
 
 test('前台模型设置：用户自己的 Key 优先使用，且不占用站点次数', async () => {
+  // 未登录（游客）也可以设置自己的模型，注册后保留
   const g = await api('POST', '/api/auth/guest', {});
-  assert.equal((await api('PUT', '/api/me/model', { preset: 'custom', baseUrl: fakeBase + '/oa', apiKey: 'sk-good' }, g.data.token)).status, 403);
+  assert.equal((await api('GET', '/api/me/model', undefined, g.data.token)).data.guest, true);
+  assert.equal((await api('PUT', '/api/me/model', { preset: 'custom', baseUrl: fakeBase + '/oa', apiKey: 'sk-good', model: 'gpt-test' }, g.data.token)).status, 200);
+  const gly = await api('POST', '/api/liuyao', { question: '游客', category: '事业', method: 'manual', values: [7, 8, 7, 8, 7, 8] }, g.data.token);
+  assert.ok((await sse('/api/ai/reading', { kind: 'liuyao', recordId: gly.data.id }, g.data.token)).text.includes('来自OpenAI 兼容接口'));
+  const up = await api('POST', '/api/auth/register', { email: 'g2u@test.com', password: 'password123' }, g.data.token);
+  const kept = await api('GET', '/api/me/model', undefined, up.data.token);
+  assert.equal(kept.data.guest, false);
+  assert.equal(kept.data.config.model, 'gpt-test');
   const u = await api('POST', '/api/auth/register', { email: 'u3@test.com', password: 'password123' });
   const tok = u.data.token;
   const info = await api('GET', '/api/me/model', undefined, tok);

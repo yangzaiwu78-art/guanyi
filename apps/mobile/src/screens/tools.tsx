@@ -4,10 +4,13 @@ import { Alert, Image, Pressable, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as Location from 'expo-location';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import * as DocumentPicker from 'expo-document-picker';
 import { SHICHEN_OPTIONS } from '@yijing/engine';
 import { LuopanView } from '../luopan';
 import { LANG_LABEL, type Lang } from '@yijing/client';
-import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad } from '../core';
+import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad, MODE, localBackend } from '../core';
 import { InsightCards } from '../insight';
 import { ReminderCard } from '../reminders';
 
@@ -288,6 +291,17 @@ export function MeScreen() {
     setErr('');
     try { if (mode === 'login') await api.login(email, pw); else await api.register(email, pw); await refreshUser(); await refreshProfiles(); } catch (e) { setErr((e as Error).message); }
   };
+  if (MODE === 'local') return (
+    <Screen title="我的" sub="本机模式 · 设置">
+      <Card>
+        <H>{t('语言')}</H>
+        <Seg value={lang} options={(Object.keys(LANG_LABEL) as Lang[]).map((l) => [l, LANG_LABEL[l]] as [Lang, string])} onChange={setLang} />
+      </Card>
+      <MyModelCard />
+      <ReminderCard />
+      <LocalDataCard />
+    </Screen>
+  );
   return (
     <Screen title="我的" sub="账户 · 设置">
       <Card>
@@ -316,6 +330,44 @@ export function MeScreen() {
         <Btn title="注销账号并删除全部数据" onPress={() => Alert.alert(t('注销账号并删除全部数据'), t('注销账号会永久删除全部档案、记录、对话和图片，且无法恢复。确定注销？'), [{ text: t('取消') }, { text: t('删除'), style: 'destructive', onPress: async () => { await api.del('/api/me'); await api.logout().catch(() => {}); await refreshUser(); await refreshProfiles(); } }])} />
       </Card>
     </Screen>
+  );
+}
+
+/** 本机模式：数据只在这台手机上，提供备份、恢复与清空 */
+function LocalDataCard() {
+  const { t, refreshProfiles, refreshUser } = useApp();
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const run = (fn: () => Promise<void>) => async () => { setMsg(''); setErr(''); try { await fn(); } catch (e) { setErr((e as Error).message); } };
+  const exportData = run(async () => {
+    const json = await localBackend!.exportData();
+    const file = `${FileSystem.cacheDirectory}guanyi-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    await FileSystem.writeAsStringAsync(file, json);
+    if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file, { mimeType: 'application/json', dialogTitle: t('导出备份') });
+    setMsg(t('备份已导出。可存到「文件」、网盘或发给自己。'));
+  });
+  const importData = run(async () => {
+    const pick = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/plain', '*/*'], copyToCacheDirectory: true });
+    if (pick.canceled || !pick.assets?.[0]) return;
+    const text = await FileSystem.readAsStringAsync(pick.assets[0].uri);
+    await new Promise<void>((resolve, reject) => Alert.alert(t('从备份恢复'), t('恢复会覆盖这台手机上现有的档案和记录，确定继续？'), [{ text: t('取消'), onPress: () => reject(new Error(t('已取消'))) }, { text: t('恢复'), style: 'destructive', onPress: () => resolve() }]));
+    const r = await localBackend!.importData(text);
+    await refreshProfiles();
+    setMsg(`${t('已恢复')}：${r.profiles} ${t('份档案')}，${r.records} ${t('条记录')}`);
+  });
+  const clear = () => Alert.alert(t('清空本机数据'), t('会删除这台手机上的全部档案、记录、对话和模型设置，且无法恢复。建议先导出备份。确定清空？'), [{ text: t('取消') }, { text: t('删除'), style: 'destructive', onPress: run(async () => { await api.del('/api/me'); await refreshUser(); await refreshProfiles(); setMsg(t('已清空')); }) }]);
+  return (
+    <Card>
+      <H>{t('本机数据')}</H>
+      <P small soft>{t('当前为本机模式：不需要登录，也不经过任何服务器。档案、记录和对话只保存在这台手机上；API Key 保存在系统钥匙串；AI 解读由手机直接连接你设置的模型服务商。没有设置模型时使用离线模板。换手机前请先导出备份。')}</P>
+      <View style={styles.row}>
+        <Btn title="导出备份" onPress={exportData} />
+        <Btn title="从备份恢复" onPress={importData} />
+        <Btn title="清空本机数据" onPress={clear} />
+      </View>
+      {!!msg && <P small soft>{msg}</P>}
+      <Err msg={err} />
+    </Card>
   );
 }
 
@@ -369,29 +421,33 @@ function MyModelCard() {
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('');
+  const [visionModel, setVisionModel] = useState('');
   const [models, setModels] = useState<any[]>([]);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   React.useEffect(() => {
     const cfg = d.data?.config;
     if (!d.data) return;
-    setPreset(cfg?.preset || d.data.presets[0]?.key || ''); setBaseUrl(cfg?.baseUrl || ''); setModel(cfg?.model || ''); setModels(cfg?.models || []);
+    setPreset(cfg?.preset || d.data.presets[0]?.key || ''); setBaseUrl(cfg?.baseUrl || ''); setModel(cfg?.model || ''); setVisionModel(cfg?.visionModel || ''); setModels(cfg?.models || []);
   }, [d.data]);
   if (!d.data) return <Card><H>{t('模型设置')}</H><Loading /></Card>;
   const cfg = d.data.config;
   const p = d.data.presets.find((x: any) => x.key === preset);
   const act = async (fn: () => Promise<void>) => { setErr(''); setMsg(''); try { await fn(); } catch (e) { setErr((e as Error).message); } };
-  const put = (extra: any = {}) => api.put('/api/me/model', { preset, baseUrl: baseUrl || undefined, apiKey: apiKey || undefined, model, ...extra });
+  const put = (extra: any = {}) => api.put('/api/me/model', { preset, baseUrl: baseUrl || undefined, apiKey: apiKey || undefined, model, ...(d.data.local ? { visionModel } : {}), ...extra });
   return (
     <Card>
       <H>{t('模型设置')}</H>
       <P small soft>{cfg?.enabled && cfg?.model ? `${t('正在使用我的模型')}：${cfg.name} / ${cfg.model}` : t('填写自己的 API Key 并选择模型，解读和追问会优先使用你的模型（只供本人使用）。')}</P>
-      {!d.data.allowed ? <P small>{user?.isGuest ? t('请先注册账号，再设置自己的模型。') : t('管理员已关闭个人模型设置。')}</P> : <>
+      {!d.data.allowed ? <P small>{t('管理员已关闭个人模型设置。')}</P> : <>
+        {d.data.local && <P small soft>{t('本机模式：API Key 保存在这台手机的系统钥匙串里，手机直接连接模型服务商，不经过任何服务器。')}</P>}
+        {d.data.guest && <P small soft>{t('未登录也可以设置：Key 保存在这台设备的游客账号里（加密保存）。注册后会自动保留；如果清除浏览器数据或换设备，需要重新填写。')}</P>}
         <Choice label="供应商" value={preset} options={d.data.presets.map((x: any) => ({ v: x.key, l: x.name }))} onChange={(v) => { setPreset(v); setModels([]); setModel(''); setBaseUrl(''); }} />
         {p?.kind === 'openai' && <Field label="接口地址" autoCapitalize="none" placeholder={p.baseUrl} value={baseUrl} onChangeText={setBaseUrl} />}
         <Field label="API Key" autoCapitalize="none" secureTextEntry placeholder={cfg?.preset === preset && cfg?.keyMasked ? cfg.keyMasked : ''} value={apiKey} onChangeText={setApiKey} />
         <Btn title="获取模型列表" onPress={() => act(async () => { await put(); const m = await api.post('/api/me/model/models', {}); setModels(m); setApiKey(''); setMsg(`${m.length} ${t('个模型')}`); })} />
         {models.length > 0 && <Choice label="解读与追问用的模型" value={model} options={models.map((m: any) => ({ v: m.id, l: m.label || m.id }))} onChange={setModel} />}
+        {d.data.local && models.length > 0 && <Choice label="看图识别用的模型（可选）" value={visionModel} options={[{ v: '', l: t('不使用') }, ...models.filter((m: any) => m.vision !== false).map((m: any) => ({ v: m.id, l: m.label || m.id }))]} onChange={setVisionModel} />}
         <View style={[styles.row, { marginTop: 6 }]}>
           <Btn primary title="保存" onPress={() => act(async () => { await put({ enabled: true }); setApiKey(''); setMsg(t('已保存')); d.reload(); })} />
           <Btn title="测试连接" onPress={() => act(async () => { const r = await api.post('/api/me/model/test', { model }); r.ok ? setMsg(`${t('连接成功')}：${r.sample}`) : setErr(r.error); })} />

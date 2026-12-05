@@ -2,18 +2,12 @@
 import { config } from '../config';
 import { getSetting, q } from '../db';
 import { HttpError, decrypt, now, type User } from '../util';
-import { PROVIDER_PRESETS, streamChat, type ChatImage, type ChatMessage, type ProviderCfg } from './providers';
+import { PROVIDER_PRESETS, streamChat, type ChatImage, type ChatMessage, type ProviderCfg } from '@yijing/core';
 import { buildSystem } from './prompts';
 import { retrieve } from './safety';
 
-export const TIERS = {
-  long: { label: '长篇深度解读（命书、年度、专题、紫微、合婚、风水）', tasks: ['reading.bazi', 'reading.liunian', 'reading.hehun', 'reading.fengshui', 'reading.career', 'reading.health', 'reading.love', 'reading.ziwei'], temperature: 0.7, maxTokens: 3000 },
-  medium: { label: '卦象解读与逐项追问', tasks: ['reading.liuyao', 'reading.meihua', 'reading.naming', 'reading.xiangxue', 'reading.qimen', 'reading.liuren', 'chat.followup'], temperature: 0.7, maxTokens: 1800 },
-  light: { label: '每日运势等批量短文、正文英文翻译', tasks: ['reading.daily', 'util.translate'], temperature: 0.8, maxTokens: 500 },
-  vision: { label: '看图识别（户型、实景、手相、面相）', tasks: ['vision.palm', 'vision.face', 'vision.floorplan', 'vision.site'], temperature: 0.2, maxTokens: 1200 },
-} as const;
-export type Tier = keyof typeof TIERS;
-export const tierOf = (task: string): Tier => (Object.keys(TIERS) as Tier[]).find((t) => (TIERS[t].tasks as readonly string[]).includes(task)) || 'medium';
+export { TIERS, tierOf, type Tier } from '@yijing/core';
+import { TIERS, tierOf, type Tier } from '@yijing/core';
 
 export interface ChainItem { providerId: string; model: string }
 
@@ -38,9 +32,9 @@ function monthTokens(providerId: string) {
 export interface Limits { userPerDay: number; guestPerDay: number; ipPerDay: number }
 export const DEFAULT_LIMITS: Limits = { userPerDay: 60, guestPerDay: 15, ipPerDay: 300 };
 
-/** 用户自己的模型（只在后台允许时生效） */
+/** 用户自己的模型（游客与注册用户都可设置，只在后台允许时生效） */
 export function userModel(user?: User): (ProviderCfg & { model: string; visionModel?: string; cnAllowed: boolean }) | undefined {
-  if (!user || user.is_guest || !getSetting('allowUserModels', true)) return undefined;
+  if (!user || !getSetting('allowUserModels', true)) return undefined; // 游客也可以用自己的模型
   const r = q.get('SELECT * FROM user_models WHERE user_id = ? AND enabled = 1', user.id);
   if (!r || !r.model) return undefined;
   if (config.region === 'cn' && !PROVIDER_PRESETS.find((x) => x.key === r.preset)?.cnAllowed) return undefined; // 大陆版只用已备案模型

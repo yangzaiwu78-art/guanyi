@@ -113,6 +113,8 @@ export const EN: Record<string, string> = {
   也可以摇一摇手机: 'or shake your phone', '不填则按时间起卦。': 'Leave empty to cast by time.', 器: 'Tools', 否: 'No', 是: 'Yes', 拍照: 'Take photo', 从相册选择: 'Choose from library', 运星: 'Period ', 年星: 'Annual ',
   今日不宜大事: 'Not a day for major events', '结婚、搬家、开业、签约等大事建议改期，可选：': 'Consider moving weddings, moves, openings or signings to:', '本月剩余日子可切换到下个月查看，或用下方「择日」查找。': 'Check next month or use date selection below.', '若当天必须办理，可选黄道吉时进行，并避开冲煞方位。': 'If it must be today, choose an auspicious hour and avoid the clash direction.',
   // 风水罗盘页
+  '未登录也可以设置：Key 保存在这台设备的游客账号里（加密保存）。注册后会自动保留；如果清除浏览器数据或换设备，需要重新填写。': 'You can set this without signing in: the key is saved (encrypted) in this device’s guest account and kept when you register. Clearing browser data or switching devices means entering it again.',
+  '允许用户（包括未登录的游客）在「我的 → 模型设置」填写自己的 API Key 与模型（只供本人使用，不占用站点次数）': 'Let users (including guests who haven’t signed in) add their own API key and model under Me → Model settings (personal use only, not counted toward site limits)',
   三式: 'Three Arts',
   '奇门 · 六壬': 'Qi Men · Liu Ren',
   奇门遁甲: 'Qi Men Dun Jia',

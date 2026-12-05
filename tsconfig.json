@@ -20,6 +20,9 @@
     "paths": {
       "@yijing/engine": [
         "./packages/engine/src/index.ts"
+      ],
+      "@yijing/core": [
+        "./packages/core/src/index.ts"
       ]
     }
   },
@@ -28,6 +31,8 @@
     "packages/engine/test",
     "apps/server/src",
     "apps/server/test",
-    "packages/client/src"
+    "packages/client/src",
+    "packages/core/src",
+    "packages/core/test"
   ]
 }

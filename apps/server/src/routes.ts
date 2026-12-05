@@ -13,14 +13,20 @@ import {
   HttpError, Router, STREAMED, decrypt, encrypt, hashPassword, maskKey, need, newId, now, num, randomToken, sha256, sseStart, verifyPassword, type Ctx, type User,
 } from './util';
 import {
-  PROFILE_KINDS, baziReport, birthOfProfile, createProfile, fullBazi, getRecord, profileOut, profileRow, readingContext, saveRecord, updateProfile, validateBirth, insightOf, ziweiWithInsight,
+  baziReport, birthOfProfile, createProfile, dalOf, getRecord, profileOut, profileRow, readingContext, saveRecord, updateProfile, validateBirth, insightOf, ziweiWithInsight,
 } from './services';
+import {
+  READING_KINDS, almanacMonth, brandReq, calendarConvert, chatBaseContext, englishReq, fengshuiReq, hehunReq, industries, jieqiOfYear, liurenReq, liuyaoReq, meihuaReq,
+  namingEvaluate, namingReq, parseDate, parseJsonArray, qimenReq, qimenTopics, todayCN, xiangxueReq, zeriReq, type NewRecord,
+} from '@yijing/core';
 import { DEFAULT_LIMITS, TIERS, checkQuota, extractJson, getRoute, runAI, tierOf, type Tier } from './ai/gateway';
-import { PROVIDER_PRESETS, listModels, streamChat, type ProviderKind } from './ai/providers';
+import { PROVIDER_PRESETS, listModels, streamChat, type ProviderKind } from '@yijing/core';
 import { DEFAULT_PROMPTS, activePrompt, savePrompt } from './ai/prompts';
 import { DEFAULT_CRISIS_MESSAGE, checkInput } from './ai/safety';
 
 export const router = new Router();
+/** 保存业务结果为记录，并附上吉凶一览 */
+const saveNew = (user: User, r: NewRecord) => ({ id: saveRecord(user, r.kind, r.title, r.input, r.result, r.profileId), result: r.result, insight: insightOf(r.kind, r.result) });
 const SESSION_DAYS = 90;
 
 // ---------------- 认证 ----------------
@@ -163,14 +169,6 @@ router.get('/api/profiles/:id', 'user', ({ user, params }) => profileOut(profile
 router.put('/api/profiles/:id', 'user', ({ user, params, body }) => updateProfile(user!, params.id, body));
 router.del('/api/profiles/:id', 'user', ({ user, params }) => { profileRow(user!, params.id); q.run('DELETE FROM profiles WHERE id = ?', params.id); return { ok: true }; });
 
-const todayCN = () => { const d = new Date(Date.now() + 8 * 3600e3); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }; };
-const parseDate = (s: string | null) => {
-  if (!s) return todayCN();
-  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
-  if (!m) throw new HttpError(400, '日期格式应为 YYYY-MM-DD');
-  return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
-};
-
 // ---------------- 八字 ----------------
 router.get('/api/profiles/:id/bazi', 'user', ({ user, params, url }) => {
   const year = Number(url.searchParams.get('year')) || todayCN().y;
@@ -193,208 +191,45 @@ router.get('/api/xuetang/trigrams', 'none', () => TRIGRAMS);
 
 // ---------------- 占卜 ----------------
 /** 起卦地时区（分钟），客户端传 -new Date().getTimezoneOffset() */
-const tzOffsetOf = (body: any) => { const n = Number(body.tzOffset); return Number.isFinite(n) && n >= -720 && n <= 840 ? n : 480; };
-router.post('/api/liuyao', 'user', ({ user, body }) => {
-  let values: (6 | 7 | 8 | 9)[];
-  let method = '铜钱摇卦';
-  if (body.method === 'manual') {
-    values = (body.values || []).map(Number);
-    if (values.length !== 6 || values.some((v) => ![6, 7, 8, 9].includes(v))) throw new HttpError(400, '手动起卦需要 6 个爻值（6/7/8/9，自下而上）');
-    method = '手动装卦';
-  } else if (Array.isArray(body.values) && body.values.length === 6) {
-    values = body.values.map(Number); // 客户端摇卦动画的结果
-    if (values.some((v) => ![6, 7, 8, 9].includes(v))) throw new HttpError(400, '爻值无效');
-  } else values = castCoins();
-  const timeMs = body.timeMs ? Number(body.timeMs) : now();
-  const category = QUESTION_CATEGORIES[body.category] ? body.category : '其他';
-  const result = computeLiuyao({ values, timeMs, offsetMinutes: tzOffsetOf(body), question: String(body.question || '').slice(0, 200), category, gender: body.gender === 'female' ? 'female' : 'male', method });
-  const id = saveRecord(user!, 'liuyao', body.question || `${result.main.fullName}`, { question: body.question, category, method, values }, result);
-  return { id, result, insight: insightOf('liuyao', result) };
-});
-router.post('/api/meihua', 'user', ({ user, body }) => {
-  const timeMs = body.timeMs ? Number(body.timeMs) : now();
-  const question = String(body.question || '').slice(0, 200);
-  const result = body.method === 'numbers'
-    ? meihuaByNumbers(num(body.a, '请输入第一个数', 1, 1e9), num(body.b, '请输入第二个数', 1, 1e9), timeMs, question, true, tzOffsetOf(body))
-    : meihuaByTime(timeMs, question, tzOffsetOf(body));
-  const id = saveRecord(user!, 'meihua', question || result.main.fullName, { question, method: result.method }, result);
-  return { id, result, insight: insightOf('meihua', result) };
-});
+router.post('/api/liuyao', 'user', ({ user, body }) => saveNew(user!, liuyaoReq(body, now())));
+router.post('/api/meihua', 'user', ({ user, body }) => saveNew(user!, meihuaReq(body, now())));
 
 // ---------------- 奇门遁甲、大六壬 ----------------
-router.post('/api/qimen', 'user', ({ user, body }) => {
-  const timeMs = body.timeMs ? Number(body.timeMs) : now();
-  const topic = QIMEN_TOPICS[body.topic] ? body.topic : '事业';
-  const question = String(body.question || '').slice(0, 200);
-  const chart = computeQimen(timeMs, tzOffsetOf(body));
-  const result = { ...chart, question, advice: qimenAdvice(chart, topic) };
-  const id = saveRecord(user!, 'qimen', question || `奇门 ${chart.juName}`, { question, topic, timeMs }, result);
-  return { id, result, insight: insightOf('qimen', result) };
-});
-router.post('/api/liuren', 'user', ({ user, body }) => {
-  const timeMs = body.timeMs ? Number(body.timeMs) : now();
-  const question = String(body.question || '').slice(0, 200);
-  const result = { ...computeLiuren(timeMs, tzOffsetOf(body)), question };
-  const id = saveRecord(user!, 'liuren', question || `六壬 ${result.dayGz}日${result.hourGz}时`, { question, timeMs }, result);
-  return { id, result, insight: insightOf('liuren', result) };
-});
-router.get('/api/qimen/topics', 'none', () => Object.entries(QIMEN_TOPICS).map(([k, v]) => ({ key: k, note: v.note })));
+router.post('/api/qimen', 'user', ({ user, body }) => saveNew(user!, qimenReq(body, now())));
+router.post('/api/liuren', 'user', ({ user, body }) => saveNew(user!, liurenReq(body, now())));
+router.get('/api/qimen/topics', 'none', () => qimenTopics());
 
 // ---------------- 黄历 / 历法 ----------------
 router.get('/api/almanac', 'none', ({ url }) => { const d = parseDate(url.searchParams.get('date')); return almanac(d.y, d.m, d.d); });
-router.get('/api/almanac/month', 'none', ({ url }) => {
-  const y = num(url.searchParams.get('year'), '年份无效', 1901, 2099), m = num(url.searchParams.get('month'), '月份无效', 1, 12);
-  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return Array.from({ length: days }, (_, i) => {
-    const a = almanac(y, m, i + 1);
-    return { date: a.date, weekday: a.weekday, lunarDay: a.lunarMonthDay, dayGz: a.dayGz, solarTerm: a.solarTerm, festivals: a.festivals, huangdao: a.huangdao.good, level: a.level, yi: a.yi.slice(0, 3), ji: a.ji.slice(0, 3) };
-  });
-});
+router.get('/api/almanac/month', 'none', ({ url }) => almanacMonth(Number(url.searchParams.get('year')), Number(url.searchParams.get('month'))));
 router.get('/api/calendar/convert', 'none', ({ url }) => {
   const sp = url.searchParams;
-  let jdn: number;
-  if (sp.get('calendar') === 'lunar') jdn = jdnFromLunar(num(sp.get('year'), '年份无效', 1901, 2099), num(sp.get('month'), '月份无效', 1, 12), num(sp.get('day'), '日期无效', 1, 30), sp.get('leap') === '1');
-  else jdn = jdnFromYmd(num(sp.get('year'), '年份无效', 1901, 2099), num(sp.get('month'), '月份无效', 1, 12), num(sp.get('day'), '日期无效', 1, 31));
-  return { solar: ymdFromJdn(jdn), lunar: lunarFromJdn(jdn) };
+  return calendarConvert({ calendar: sp.get('calendar'), year: sp.get('year'), month: sp.get('month'), day: sp.get('day'), leap: sp.get('leap') });
 });
-router.get('/api/calendar/jieqi', 'none', ({ url }) => {
-  const y = num(url.searchParams.get('year'), '年份无效', 1901, 2099);
-  return solarTermsOfYear(y).map((t) => ({ name: t.name, time: new Date(t.utcMs + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') }));
-});
-router.post('/api/zeri', 'user', ({ user, body }) => {
-  const event = String(body.event || '');
-  if (!(ZERI_EVENTS as readonly string[]).includes(event)) throw new HttpError(400, '请选择事项');
-  const from = parseDate(body.from || null);
-  const days = Math.min(180, Math.max(7, Number(body.days) || 60));
-  const branches: number[] = [];
-  const persons: { name: string; branches: number[]; fav: string[]; ji: string[] }[] = [];
-  for (const pid of (body.profileIds || []).slice(0, 4)) {
-    const { chart, analysis } = fullBazi(birthOfProfile(user!, pid));
-    const bs = [chart.pillars[0].branch, chart.pillars[2].branch];
-    branches.push(...bs);
-    persons.push({ name: profileRow(user!, pid).name, branches: bs, fav: [...analysis.yongshen.yong, ...analysis.yongshen.xi], ji: analysis.yongshen.ji });
-  }
-  const list = selectDays(event, from, days, [], persons);
-  return { event, avoid: [...new Set(branches)].map((b) => BRANCHES[b]), persons: persons.map((p) => ({ name: p.name, fav: p.fav, ji: p.ji })), days: list.slice(0, 30) };
-});
+router.get('/api/calendar/jieqi', 'none', ({ url }) => jieqiOfYear(Number(url.searchParams.get('year'))));
+router.post('/api/zeri', 'user', ({ user, body }) => zeriReq(dalOf(user!), body));
 
 // ---------------- 公司店铺起名、英文名 ----------------
 // 启动时载入后台导入的字库
 try { const txt = getSetting('customChars', ''); if (txt) registerChars(txt); } catch { /* 忽略 */ }
-router.get('/api/naming/industries', 'none', () => Object.entries(INDUSTRY_ELEMENT).map(([name, element]) => ({ name, element })));
-router.post('/api/naming/brand', 'user', ({ user, body }) => {
-  const industry = String(body.industry || '');
-  if (!INDUSTRY_ELEMENT[industry]) throw new HttpError(400, '请选择行业');
-  let fav: string[] | undefined, ji: string[] | undefined, owner = '';
-  if (body.profileId) {
-    const { analysis } = fullBazi(birthOfProfile(user!, body.profileId));
-    fav = [...analysis.yongshen.yong, ...analysis.yongshen.xi]; ji = analysis.yongshen.ji; owner = analysis.yongshen.summary;
-  }
-  const list = generateBrandNames({ industry, suffix: String(body.suffix || '').slice(0, 20), city: String(body.city || '').slice(0, 10), ownerFav: fav as any, ownerJi: ji as any, preferChars: String(body.preferChars || ''), avoidChars: String(body.avoidChars || ''), count: 24 });
-  return { industry, industryElement: INDUSTRY_ELEMENT[industry], owner, candidates: list.map((c) => ({ ...c, chars: c.chars.map((x) => ({ char: x.char, element: x.element, strokes: x.strokes, pinyin: x.pinyin, meaning: x.meaning })) })) };
-});
-router.post('/api/naming/english', 'user', ({ user, body }) => {
-  let gender: 'male' | 'female' = body.gender === 'female' ? 'female' : 'male';
-  let fav: string[] = [];
-  if (body.profileId) {
-    const { chart, analysis } = fullBazi(birthOfProfile(user!, body.profileId));
-    gender = chart.gender; fav = [...analysis.yongshen.yong, ...analysis.yongshen.xi];
-  }
-  const given = String(body.chineseName || '').trim();
-  let pinyin: string[] = String(body.pinyin || '').trim().split(/[\s,，]+/).filter(Boolean);
-  if (!pinyin.length && given) pinyin = [...given].map((c) => CHAR_MAP.get(c)?.pinyin || '').filter(Boolean);
-  if (!pinyin.length) throw new HttpError(400, '请填写中文名（字库内的字）或拼音');
-  return { pinyin, gender, candidates: suggestEnglishNames({ pinyin, gender, fav: fav as any, count: 12 }) };
-});
+router.get('/api/naming/industries', 'none', () => industries());
+router.post('/api/naming/brand', 'user', ({ user, body }) => brandReq(dalOf(user!), body));
+router.post('/api/naming/english', 'user', ({ user, body }) => englishReq(dalOf(user!), body));
 
 // ---------------- 合婚 ----------------
-router.post('/api/hehun', 'user', ({ user, body }) => {
-  const pa = need(body.profileA, '请选择第一位档案'), pb = need(body.profileB, '请选择第二位档案');
-  if (pa === pb) throw new HttpError(400, '请选择两份不同的档案');
-  const a = fullBazi(birthOfProfile(user!, pa));
-  const b = fullBazi(birthOfProfile(user!, pb));
-  const sameGender = a.chart.gender === b.chart.gender;
-  let mode: PairMode = ['marriage', 'couple', 'partner'].includes(body.mode) ? body.mode : sameGender ? 'couple' : 'marriage';
-  if (mode === 'marriage' && sameGender) mode = 'couple';
-  // 男女合婚按惯例男命在前
-  const [x, y, nx, ny] = mode === 'marriage' && a.chart.gender === 'female' ? [b, a, pb, pa] : [a, b, pa, pb];
-  const names = [profileRow(user!, nx).name, profileRow(user!, ny).name];
-  const result = {
-    ...hehun(x.chart, x.analysis, y.chart, y.analysis, mode),
-    persons: [x, y].map((p, i) => ({ name: names[i], gender: p.chart.gender, pillars: p.chart.pillars.map((q) => q.name), yongshen: p.analysis.yongshen.summary })),
-  };
-  const label = mode === 'marriage' ? '合婚' : mode === 'couple' ? '伴侣配对' : '合作配对';
-  const id = saveRecord(user!, 'hehun', `${names[0]} × ${names[1]}（${label}）`, { profileA: pa, profileB: pb, mode }, result);
-  return { id, result, insight: insightOf('hehun', result) };
-});
+router.post('/api/hehun', 'user', ({ user, body }) => saveNew(user!, hehunReq(dalOf(user!), body)));
 
 // ---------------- 起名 ----------------
-router.post('/api/naming', 'user', ({ user, body }) => {
-  const surname = need(String(body.surname || '').trim(), '请填写姓氏');
-  let yong = body.yong, xi = body.xi, ji = body.ji, gender = body.gender === 'female' ? 'female' : 'male';
-  let summary = '';
-  if (body.profileId) {
-    const { chart, analysis } = fullBazi(birthOfProfile(user!, body.profileId));
-    ({ yong, xi, ji } = analysis.yongshen);
-    gender = chart.gender;
-    summary = `${chart.pillars.map((p) => p.name).join(' ')}，${analysis.yongshen.summary}`;
-  } else if (body.birth) {
-    const { chart, analysis } = fullBazi({ ...validateBirth(body.birth), gender: gender as 'male' | 'female' });
-    ({ yong, xi, ji } = analysis.yongshen);
-    summary = `${chart.pillars.map((p) => p.name).join(' ')}，${analysis.yongshen.summary}`;
-  }
-  if (!Array.isArray(yong) || !yong.length) throw new HttpError(400, '请选择档案或填写出生信息以确定喜用神');
-  const strokes = Array.isArray(body.surnameStrokes) && body.surnameStrokes.length ? body.surnameStrokes.map(Number) : undefined;
-  const names = generateNames({
-    surname, surnameStrokes: strokes, gender: gender as 'male' | 'female', yong, xi, ji, length: body.length === 1 ? 1 : 2,
-    generationChar: body.generationChar || undefined, generationPos: body.generationPos === 2 ? 2 : 1,
-    preferChars: body.preferChars ? [...String(body.preferChars)] : undefined, avoidChars: body.avoidChars ? [...String(body.avoidChars)] : undefined, limit: 30,
-  });
-  const result = { names, yongshen: { yong, xi, ji, summary } };
-  const id = saveRecord(user!, 'naming', `${surname}姓起名`, { surname, gender, profileId: body.profileId }, result, body.profileId);
-  return { id, result, insight: insightOf('naming', result) };
-});
-router.post('/api/naming/evaluate', 'user', ({ user, body }) => {
-  let yong: string[] | undefined;
-  if (body.profileId) yong = fullBazi(birthOfProfile(user!, body.profileId)).analysis.yongshen.yong;
-  return evaluateName(need(String(body.fullName || '').trim(), '请输入姓名'), { surnameStrokes: body.surnameStrokes, givenStrokes: body.givenStrokes, yong: yong as any });
-});
+router.post('/api/naming', 'user', ({ user, body }) => saveNew(user!, namingReq(dalOf(user!), body)));
+router.post('/api/naming/evaluate', 'user', ({ user, body }) => namingEvaluate(dalOf(user!), body));
 router.get('/api/naming/surnames', 'none', () => Object.keys(SURNAME_STROKES));
 
 // ---------------- 风水 ----------------
 router.get('/api/fengshui/mountain', 'none', ({ url }) => mountainOf(num(url.searchParams.get('deg'), '度数无效', -720, 720)));
-router.post('/api/fengshui', 'user', ({ user, body }) => {
-  const kind = body.kind === 'yin' ? 'yin' : 'yang';
-  const facingDeg = num(body.facingDeg, '请填写朝向度数（0–360）', 0, 360);
-  const sittingDeg = (facingDeg + 180) % 360;
-  const year = Number(body.year) || todayCN().y;
-  const period = Number(body.period) || periodOf(Number(body.builtYear) || year);
-  let person: { gua: string } | undefined;
-  let personInfo: any;
-  if (body.profileId) {
-    const b = birthOfProfile(user!, body.profileId);
-    const solarY = b.calendar === 'lunar' ? ymdFromJdn(jdnFromLunar(b.year, b.month, b.day, !!b.leap)) : { year: b.year, month: b.month, day: b.day };
-    personInfo = lifeGua(guaYearOf(solarY.year, solarY.month, solarY.day), b.gender);
-    person = { gua: personInfo.gua };
-  }
-  const result = {
-    kind, facingDeg, person: personInfo, bazhai: bazhai(sittingDeg, person), flyingStars: flyingStars(sittingDeg, period, year),
-    rooms: Array.isArray(body.rooms) ? body.rooms.slice(0, 30) : [], shaQi: Array.isArray(body.shaQi) ? body.shaQi.slice(0, 20) : [],
-    observations: Array.isArray(body.observations) ? body.observations.slice(0, 20) : [], notes: String(body.notes || '').slice(0, 500),
-    assetIds: Array.isArray(body.assetIds) ? body.assetIds.slice(0, 6) : [],
-  };
-  const id = saveRecord(user!, 'fengshui', body.title || `${kind === 'yin' ? '阴宅' : '阳宅'} 坐${result.bazhai.sitting.name}向${result.bazhai.facing.name}`, { kind, facingDeg, period, year }, result, body.profileId);
-  return { id, result, insight: insightOf('fengshui', result) };
-});
+router.post('/api/fengshui', 'user', ({ user, body }) => saveNew(user!, fengshuiReq(dalOf(user!), body)));
 
 // ---------------- 相学 ----------------
-router.post('/api/xiangxue', 'user', ({ user, body }) => {
-  const kind = body.kind === 'face' ? 'face' : 'palm';
-  const result = interpretFeatures(kind, body.features || {}, body.age ? Number(body.age) : undefined);
-  if (!result.items.length) throw new HttpError(400, '请至少确认一项特征');
-  const id = saveRecord(user!, 'xiangxue', kind === 'palm' ? '手相分析' : '面相分析', { kind, features: body.features, age: body.age }, result, body.profileId);
-  return { id, result, insight: insightOf('xiangxue', result) };
-});
+router.post('/api/xiangxue', 'user', ({ user, body }) => saveNew(user!, xiangxueReq(body)));
 
 // ---------------- 图片 ----------------
 const PURPOSES = ['palm', 'face', 'floorplan', 'site', 'grave'];
@@ -448,7 +283,6 @@ router.post('/api/records/:id/feedback', 'user', ({ user, params, body }) => {
 });
 
 // ---------------- AI：解读、逐项追问、看图 ----------------
-const READING_KINDS = ['bazi', 'liunian', 'daily', 'career', 'health', 'love', 'ziwei', 'liuyao', 'meihua', 'hehun', 'naming', 'fengshui', 'xiangxue', 'qimen', 'liuren'];
 
 router.post('/api/ai/reading', 'user', async (ctx) => {
   const { user, body, ip, res, lang } = ctx;
@@ -512,12 +346,7 @@ router.post('/api/ai/chat', 'user', async ({ user, body, ip, res, lang }) => {
   }
   try {
     checkQuota(user, ip);
-    let base: unknown;
-    try {
-      const k = String(anchor.kind);
-      if (PROFILE_KINDS.includes(k)) base = readingContext(user!, k, { profileId: anchor.refId, year: anchor.year }).context;
-      else if (READING_KINDS.includes(k)) base = readingContext(user!, k, { recordId: anchor.refId }).context;
-    } catch { base = undefined; }
+    const base = chatBaseContext(dalOf(user!), anchor);
     const history = q.all('SELECT role, content FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 12', conv.id).reverse();
     const ac = new AbortController();
     res.on('close', () => { if (!res.writableEnded) ac.abort(); });
@@ -589,10 +418,8 @@ router.post('/api/translate', 'optional', async ({ body, user, ip }) => {
   try {
     const r = await runAI({ task: 'util.translate', lang: 'en', context: {}, messages: [{ role: 'user', content: JSON.stringify(miss.map((i) => texts[i])) }], user, ip });
     if (r.model !== 'template-v1') {
-      const raw = r.text.replace(/```json|```/g, '');
-      let arr: unknown;
-      try { arr = JSON.parse(raw.slice(raw.indexOf('['), raw.lastIndexOf(']') + 1)); } catch { arr = undefined; }
-      if (Array.isArray(arr) && arr.length === miss.length) miss.forEach((i, k) => {
+      const arr = parseJsonArray(r.text);
+      if (arr && arr.length === miss.length) miss.forEach((i, k) => {
         const v = String(arr[k] || '').trim();
         if (!v) return;
         out[i] = v;
@@ -609,12 +436,12 @@ const myModelOut = (r: any) => r ? ({
   model: r.model, visionModel: r.vision_model, models: JSON.parse(r.models_json), enabled: !!r.enabled, updatedAt: r.updated_at,
 }) : null;
 const needMember = (user?: User) => {
-  if (!user || user.is_guest) throw new HttpError(403, '请先注册账号再设置自己的模型（游客账号无法保存 Key）', 'need_account');
+  if (!user) throw new HttpError(401, '请先登录', 'unauthorized');
   if (!getSetting('allowUserModels', true)) throw new HttpError(403, '管理员已关闭个人模型设置', 'disabled');
 };
 const myPresets = () => PROVIDER_PRESETS.filter((p) => p.key !== 'mock' && (config.region === 'global' || p.cnAllowed));
 router.get('/api/me/model', 'user', ({ user }) => ({
-  allowed: !user!.is_guest && getSetting('allowUserModels', true), presets: myPresets(),
+  allowed: getSetting('allowUserModels', true), guest: !!user!.is_guest, presets: myPresets(),
   config: myModelOut(q.get('SELECT * FROM user_models WHERE user_id = ?', user!.id)),
   site: (Object.keys(TIERS) as Tier[]).map((t) => ({ tier: t, label: TIERS[t].label, models: getRoute(t).chain.map((c) => `${q.get('SELECT name FROM providers WHERE id = ?', c.providerId)?.name || c.providerId} / ${c.model}`) })),
 }));

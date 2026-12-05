@@ -38,9 +38,8 @@ export function decrypt(token: string): string {
 export const maskKey = (k: string) => (k.length <= 4 ? '****' : '****' + k.slice(-4));
 
 // ---------- HTTP ----------
-export class HttpError extends Error {
-  constructor(public status: number, message: string, public code?: string) { super(message); }
-}
+import { AppError as HttpError } from '@yijing/core';
+export { HttpError };
 export const STREAMED = Symbol('streamed');
 
 export interface User { id: string; email: string | null; role: string; is_guest: number; display_name: string | null; lang: string }

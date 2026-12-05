@@ -1,0 +1,199 @@
+// 本机模式（手机不连服务器、不登录）测试：用内存存储模拟 AsyncStorage，用假模型服务模拟服务商。
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { createLocalBackend, setHttpTransport, fetchTransport, type KV, type StreamEvent } from '../src/index';
+
+let fake: http.Server;
+let fakeBase = '';
+const hits: string[] = [];
+before(async () => {
+  fake = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    hits.push(`${req.method} ${req.url}`);
+    const url = req.url || '';
+    if (url.startsWith('/oa/models')) { res.end(JSON.stringify({ data: [{ id: 'gpt-test' }, { id: 'vl-test' }] })); return; }
+    if (url.startsWith('/oa/chat/completions')) {
+      if (req.headers.authorization !== 'Bearer sk-good') { res.writeHead(401); res.end('{"error":"bad key"}'); return; }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      const j = JSON.parse(body);
+      const sys = j.messages[0].content as string;
+      const last = j.messages[j.messages.length - 1];
+      if (sys.includes('翻译')) {
+        const arr = JSON.parse(last.content);
+        res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify(arr.map((x: string) => 'EN:' + x)) } }] })}\n\ndata: [DONE]\n\n`);
+        return;
+      }
+      if (Array.isArray(last.content)) { // 看图
+        res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '```json\n{"features":{"lifeLine":"long"},"notes":"ok"}\n```' } }] })}\n\ndata: [DONE]\n\n`);
+        return;
+      }
+      for (const t of ['## 解读\n', '本机', '直连模型']) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: t } }] })}\n\n`);
+      res.end('data: [DONE]\n\n');
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise<void>((r) => fake.listen(0, '127.0.0.1', () => r()));
+  fakeBase = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+  setHttpTransport(fetchTransport);
+});
+after(() => fake.close());
+
+const memKV = (): KV & { data: Map<string, string> } => {
+  const data = new Map<string, string>();
+  return { data, getItem: async (k) => data.get(k) ?? null, setItem: async (k, v) => { data.set(k, v); }, removeItem: async (k) => { data.delete(k); } };
+};
+async function collect(b: ReturnType<typeof createLocalBackend>, path: string, body: unknown) {
+  const ev: StreamEvent[] = [];
+  await b.stream(path, body, (e) => ev.push(e));
+  return { ev, text: ev.filter((e) => e.type === 'delta').map((e) => e.text).join(''), done: ev.find((e) => e.type === 'done'), error: ev.find((e) => e.type === 'error') };
+}
+const BIRTH = { calendar: 'solar', year: 1990, month: 5, day: 17, hour: 8, minute: 30, timezone: 'Asia/Shanghai', longitude: 116.4 };
+
+test('本机模式：无需登录，档案、八字、紫微、起卦、合婚都在手机上算', async () => {
+  const storage = memKV(), secure = memKV();
+  const b = createLocalBackend({ storage, secure, getLang: () => 'zh-Hans' });
+  await b.ensureToken();
+  const cfg = await b.get('/api/public/config');
+  assert.equal(cfg.mode, 'local');
+  assert.equal(cfg.aiReady, false);
+  const me = await b.get('/api/me');
+  assert.equal(me.isGuest, false);
+  await assert.rejects(b.login(), /无需登录/);
+
+  const p = await b.post('/api/profiles', { name: '本人', gender: 'male', birth: BIRTH });
+  const q = await b.post('/api/profiles', { name: '伴侣', relation: '伴侣', gender: 'female', birth: { ...BIRTH, year: 1992, month: 3, day: 2 } });
+  await assert.rejects(b.post('/api/profiles', { name: '', birth: BIRTH }), /称呼/);
+  await assert.rejects(b.post('/api/profiles', { name: 'x', birth: { ...BIRTH, year: 1800 } }), /1901/);
+  const bz = await b.get(`/api/profiles/${p.id}/bazi?year=2026&date=2026-12-05`);
+  assert.equal(bz.chart.pillars.length, 4);
+  assert.ok(bz.insight.good.length + bz.insight.bad.length > 0);
+  assert.ok(bz.analysis.personality);
+  const zw = await b.get(`/api/profiles/${p.id}/ziwei?year=2026`);
+  assert.equal(zw.palaces.length, 12);
+  assert.ok(zw.insight);
+
+  const ly = await b.post('/api/liuyao', { question: '今年换工作可好', category: '事业', values: [7, 8, 9, 7, 6, 8] });
+  assert.ok(ly.id && ly.result.main && ly.insight);
+  const mh = await b.post('/api/meihua', { method: 'numbers', a: 3, b: 8 });
+  assert.ok(mh.result.main);
+  const qm = await b.post('/api/qimen', { topic: '事业', timeMs: Date.UTC(2026, 0, 1, 4) });
+  assert.ok(qm.result.juName);
+  const lr = await b.post('/api/liuren', { timeMs: Date.UTC(2026, 0, 1, 4) });
+  assert.ok(lr.result.sanchuan);
+  const hh = await b.post('/api/hehun', { profileA: q.id, profileB: p.id });
+  assert.equal(hh.result.persons[0].name, '本人'); // 男命在前
+  const nm = await b.post('/api/naming', { surname: '李', profileId: p.id });
+  assert.ok(nm.result.names.length > 5);
+  const fs = await b.post('/api/fengshui', { facingDeg: 180, profileId: p.id, year: 2026 });
+  assert.ok(fs.result.flyingStars && fs.insight);
+  const zr = await b.post('/api/zeri', { event: '嫁娶', from: '2026-12-05', days: 60, profileIds: [p.id, q.id] });
+  assert.ok(zr.days.length > 0);
+  assert.ok((await b.get('/api/almanac?date=2026-12-05')).dayGz);
+  assert.equal((await b.get('/api/almanac/month?year=2026&month=2')).length, 28);
+  assert.ok((await b.post('/api/naming/brand', { industry: Object.keys(Object.fromEntries((await b.get('/api/naming/industries')).map((x: any) => [x.name, 1])))[0] })).candidates.length);
+  assert.ok((await b.post('/api/naming/english', { pinyin: 'ming hua', gender: 'female' })).candidates.length);
+
+  const recs = await b.get('/api/records');
+  assert.equal(recs.length, 7);
+  const r1 = await b.get(`/api/records/${ly.id}`);
+  assert.ok(r1.insight);
+  await b.del(`/api/records/${mh.id}`);
+  assert.equal((await b.get('/api/records?kind=meihua')).length, 0);
+
+  // 重启 App 后数据仍在
+  await b.flush();
+  const b2 = createLocalBackend({ storage, secure, getLang: () => 'zh-Hans' });
+  assert.equal((await b2.get('/api/profiles')).length, 2);
+  assert.equal((await b2.get('/api/records')).length, 6);
+});
+
+test('本机模式：没设模型时解读与追问用离线模板，危机内容走安全回复', async () => {
+  const b = createLocalBackend({ storage: memKV(), getLang: () => 'zh-Hans' });
+  const p = await b.post('/api/profiles', { name: '本人', gender: 'female', birth: BIRTH });
+  const r = await collect(b, '/api/ai/reading', { kind: 'bazi', profileId: p.id });
+  assert.ok(!r.error, String(r.error?.message));
+  assert.ok(r.text.length > 50);
+  assert.equal(r.done?.model, 'template-v1');
+  const c = await collect(b, '/api/ai/chat', { anchor: { kind: 'bazi', refId: p.id, itemKey: 'section:性格', label: '性格' }, message: '我适合什么工作？' });
+  assert.ok(c.text.length > 10 && c.done?.messageId);
+  const conv = c.ev.find((e) => e.type === 'start')!.conversationId as string;
+  await b.post(`/api/messages/${c.done!.messageId}/note`, { saved: true });
+  assert.equal((await b.get(`/api/notes?refId=${p.id}`)).length, 1);
+  const c2 = await collect(b, '/api/ai/chat', { conversationId: conv, message: '我不想活了' });
+  assert.equal(c2.done?.safety, 'crisis');
+  assert.equal((await b.get(`/api/conversations/${conv}`)).messages.length, 4);
+  // 看图需要先设置模型
+  const as = await b.post('/api/assets', { purpose: 'floorplan', dataUrl: 'data:image/png;base64,iVBORw0KGgo=' });
+  await assert.rejects(b.post('/api/ai/vision', { kind: 'floorplan', assetId: as.id }), /模型设置/);
+  // 没模型时翻译保留原文
+  assert.deepEqual((await b.post('/api/translate', { texts: ['你好'] })).translations, [null]);
+});
+
+test('本机模式：手机直接连模型服务商（Key 存安全存储），失败时退回离线模板', async () => {
+  const storage = memKV(), secure = memKV();
+  const b = createLocalBackend({ storage, secure, getLang: () => 'en' });
+  const m0 = await b.get('/api/me/model');
+  assert.equal(m0.local, true);
+  assert.ok(m0.presets.some((x: any) => x.key === 'custom'));
+  await assert.rejects(b.put('/api/me/model', { preset: 'custom', baseUrl: `${fakeBase}/oa` }), /API Key/);
+  await b.put('/api/me/model', { preset: 'custom', baseUrl: `${fakeBase}/oa`, apiKey: 'sk-good' });
+  const models = await b.post('/api/me/model/models');
+  assert.deepEqual(models.map((x: any) => x.id), ['gpt-test', 'vl-test']);
+  const saved = await b.put('/api/me/model', { preset: 'custom', model: 'gpt-test', visionModel: 'vl-test' });
+  assert.equal(saved.keyMasked, '****good');
+  assert.ok(!JSON.stringify(saved).includes('sk-good'));
+  assert.ok([...secure.data.values()].some((v) => v.includes('sk-good')), 'Key 应保存在安全存储');
+  assert.ok(![...storage.data.values()].some((v) => v.includes('sk-good')), '普通存储里不能有 Key');
+  assert.equal((await b.post('/api/me/model/test', {})).ok, true);
+  assert.equal((await b.get('/api/public/config')).aiReady, true);
+
+  const p = await b.post('/api/profiles', { name: 'Me', gender: 'male', birth: BIRTH });
+  const r = await collect(b, '/api/ai/reading', { kind: 'liunian', profileId: p.id, year: 2026 });
+  assert.equal(r.text, '## 解读\n本机直连模型');
+  assert.equal(r.done?.model, 'gpt-test');
+  const again = await collect(b, '/api/ai/reading', { kind: 'liunian', profileId: p.id, year: 2026 });
+  assert.equal(again.done?.cached, true);
+  const ly = await b.post('/api/liuyao', { values: [7, 7, 7, 8, 8, 8] });
+  const c = await collect(b, '/api/ai/chat', { anchor: { kind: 'liuyao', refId: ly.id, itemKey: 'line:1', label: '初爻' }, message: 'What does it mean?' });
+  assert.equal(c.text, '## 解读\n本机直连模型');
+
+  // 看图识别
+  const as = await b.post('/api/assets', { purpose: 'palm', consent: true, dataUrl: 'data:image/jpeg;base64,/9j/4AAQ' });
+  const v = await b.post('/api/ai/vision', { kind: 'palm', assetId: as.id });
+  assert.equal(v.features.lifeLine, 'long');
+  await assert.rejects(b.post('/api/ai/vision', { kind: 'palm', assetId: as.id }), /不存在/); // 手相照片识别后即删
+
+  // 翻译并缓存
+  const tr = await b.post('/api/translate', { texts: ['甲木', '乙木'] });
+  assert.deepEqual(tr.translations, ['EN:甲木', 'EN:乙木']);
+  const n = hits.length;
+  await b.post('/api/translate', { texts: ['甲木'] });
+  assert.equal(hits.length, n, '已翻译的内容不再请求模型');
+
+  // Key 失效：退回离线模板，不报错
+  await b.put('/api/me/model', { preset: 'custom', apiKey: 'sk-bad' });
+  const fb = await collect(b, '/api/ai/reading', { kind: 'bazi', profileId: p.id, force: true });
+  assert.ok(!fb.error);
+  assert.equal(fb.done?.model, 'template-v1');
+  await b.put('/api/me/model', { preset: 'custom', apiKey: 'sk-good' });
+  const fixed = await collect(b, '/api/ai/reading', { kind: 'bazi', profileId: p.id });
+  assert.equal(fixed.done?.model, 'gpt-test', 'Key 修好后不应返回之前缓存的模板结果');
+
+  // 备份与恢复（备份里没有 Key）
+  const dump = await b.exportData();
+  assert.ok(!dump.includes('sk-'));
+  const other = createLocalBackend({ storage: memKV(), getLang: () => 'zh-Hans' });
+  const res = await other.importData(dump);
+  assert.equal(res.profiles, 1);
+  assert.equal((await other.get('/api/records')).length, 1);
+  await assert.rejects(other.importData('{"x":1}'), /备份文件/);
+
+  // 清空本机数据
+  await b.del('/api/me');
+  assert.equal((await b.get('/api/profiles')).length, 0);
+  assert.equal((await b.get('/api/me/model')).config, null);
+});

@@ -21,6 +21,8 @@ packages/engine    排盘引擎（零依赖 TypeScript，三端共用）
   ziwei.ts           紫微斗数：命身宫、宫干、五行局、十四主星、六吉六煞、四化、大限、流年命宫
   xiangxue.ts        手相面相特征定义与断语规则、面相流年部位
   i18n.ts            简繁转换、英文术语表
+packages/core      服务器与手机共用的业务层：参数校验、各模块请求处理、AI 提示词与安全规则、模型连接；
+                   local/backend.ts 是手机「本机模式」的完整后端（数据存手机、直连模型服务商）
 packages/client    API 客户端（流式输出）、逐项追问的锚点与推荐问题、界面文案（简/繁/英）
 apps/server        后端：Node 内置 HTTP + SQLite；AI 网关、管理后台接口
 apps/web           网页端与管理后台（React 19，esbuild 构建）
@@ -75,8 +77,7 @@ npm run typecheck
 ```bash
 cd apps/mobile
 npm install
-# 修改 app.json 里的 expo.extra.apiBase 为你的服务器地址
-npx expo start             # 用 Expo Go 或开发版调试
+npx expo start             # 用 Expo Go 或开发版调试（默认本机模式，不需要服务器）
 npx eas build -p ios       # 打包上架（需 Apple / Google 开发者账号）
 ```
 
@@ -168,9 +169,9 @@ docker run -d -p 8787:8787 -v /srv/guanyi:/app/data -e APP_SECRET=$(openssl rand
 
 ## 第八轮：前台模型设置、风水罗盘页、整盘提问
 
-- **前台模型设置**：注册用户在「我的 → 模型设置」（侧栏也有入口）可填写自己的 API Key：选择供应商 → 获取模型列表 → 选择解读模型（可另选看图模型）→ 测试连接 → 保存。
+- **前台模型设置**：所有用户（包括未登录的游客）在「我的 → 模型设置」（侧栏也有入口）可填写自己的 API Key：选择供应商 → 获取模型列表 → 选择解读模型（可另选看图模型）→ 测试连接 → 保存。
   - 解读与追问优先使用本人模型，失败时自动回落到站点模型；使用本人 Key 不占用站点每日次数。
-  - Key 加密保存、只显示掩码。游客不能保存 Key；管理员可在「后台 → 设置」关闭此功能。大陆版只允许已备案的国产模型。
+  - Key 加密保存、只显示掩码。游客的设置保存在其游客账号里，注册后自动保留；管理员可在「后台 → 设置」关闭此功能。大陆版只允许已备案的国产模型。
   - 接口：`GET/PUT/DELETE /api/me/model`、`POST /api/me/model/models`、`POST /api/me/model/test`。
 - **风水罗盘页**（`#/luopan`，网页与手机都有）：转动罗盘即时显示坐向，并按四个标签查看：
   - 八宅：宅卦、东西四宅、游年八星九宫；选择宅主后显示命卦与宅命是否相配。
@@ -203,7 +204,7 @@ DOMAIN=guanyi.example.com docker compose up -d
 ```bash
 cd apps/mobile
 npm install                     # 安装 Expo 依赖（需联网）
-# 修改 app.json 里 extra.apiBase 为你的服务器地址
+npx expo install --fix          # 按 Expo SDK 校正依赖版本
 npx expo start                  # 用手机上的 Expo Go 扫码，或按 i / a 打开模拟器
 # 打包安装包（需 Expo 账号）：
 npm install -g eas-cli && eas login
@@ -223,3 +224,34 @@ eas build -p ios --profile production    # 需要 Apple 开发者账号
 - **罗盘实景模式**：网页与手机都可以打开摄像头，把罗盘半透明叠在实景上（画面只在本机显示）。
 - **起名扩展**：公司 / 店铺起名（行业五行、负责人喜用、八十一数理）、英文名推荐（发音相近、喜用意象、词源），后台「字库」可批量导入或修正字。
 - **奇门遁甲**（时家转盘、拆补法，已用公开例逐宫核对）与**大六壬**（四课三传、九宗门、十二天将），都附吉凶一览、推演过程与规避方案。
+
+## 手机本机模式（第十一轮）：不需要服务器、不需要登录
+
+打包成 iOS / Android 安装包后，手机只要能上网就能用，不需要部署服务器，也不需要注册登录：
+
+- 全部排盘与计算（八字、紫微、六爻、梅花、奇门、六壬、合婚、起名、风水、相学、黄历择日）都在手机上完成。业务逻辑与服务器共用 `packages/core`，两边算出的结果完全一致。
+- 档案、记录、追问对话、解读缓存、翻译缓存都保存在手机本地（AsyncStorage）。API Key 单独保存在系统钥匙串（iOS Keychain / Android Keystore），不写进普通存储，也不进备份文件。
+- AI 解读、追问、看图、翻译由手机直接连接你在「我的 → 模型设置」里选的服务商（OpenAI、Claude、Gemini、DeepSeek、通义、豆包、Kimi、智谱、OpenRouter 或任意 OpenAI 兼容接口），中间不经过任何服务器。可以另选一个看图模型，用于手相、面相和户型识别。
+- 没有设置模型、Key 失效或断网时，解读和追问自动改用离线模板，不会报错。危机内容的安全回复在本机同样生效。
+- 「我的 → 本机数据」可以导出备份（JSON 文件，可存到「文件」或网盘）、从备份恢复、清空本机数据。换手机前请先导出备份。
+- 手相、面相照片只保留在内存里，识别后立即删除。
+
+**切回服务器模式（以后需要登录、多端同步时）：** 把 `apps/mobile/app.json` 里的 `expo.extra.mode` 改成 `"server"`，`apiBase` 填你的服务器地址（如 `https://api.example.com`），然后重新打包。界面会自动恢复注册登录。服务器和网页端代码都没有删减，随时可以部署。
+
+测试：`packages/core/test/local.test.ts` 用内存存储模拟手机，配合一个假模型服务，覆盖排盘、记录持久化、离线模板、直连模型、Key 存放位置、看图、翻译缓存、Key 失效回退、备份恢复、清空数据；`xhr.test.ts` 验证手机上用 XHR 逐段接收模型流式输出（React Native 的 fetch 不支持流式读取）。
+
+## iPhone 状态栏与安全区适配
+
+- 底部标签页（今日、命盘、占卜、黄历、工具、我的）没有导航栏。之前内容会顶到状态栏、刘海或灵动岛下面，现在统一让出系统给的顶部安全区，滚动时内容也不会从时间和电量图标下面穿过。
+- 带导航栏的页面由系统导航栏处理顶部；没有标签栏的页面，底部额外让出 Home 指示条的高度。追问弹窗的输入框同样避开 Home 指示条。
+- 状态栏文字颜色跟随浅色或深色主题。安卓上状态栏透明、内容让出状态栏高度，键盘弹出时页面自动缩短。
+- 所有尺寸都取自系统运行时给出的安全区，不写死机型。下表是各机型竖屏时的参考值：
+
+| 机型 | 顶部（pt） | 底部 Home 条（pt） |
+|---|---|---|
+| iPhone 12 / 13 / 14、12 Pro / 13 Pro、12 Pro Max / 13 Pro Max / 14 Plus | 47 | 34 |
+| iPhone 12 mini / 13 mini | 50 | 34 |
+| iPhone 14 Pro / Pro Max、15 全系列、16 / 16 Plus（灵动岛） | 59 | 34 |
+| iPhone 16 Pro / 16 Pro Max、17 系列 | 62 | 34 |
+
+更新的机型也一样自动适配。打包前请在 Xcode 模拟器里选 iPhone 13 和 iPhone 16 Pro Max 各看一遍首页与「我的」页。

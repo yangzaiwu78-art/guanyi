@@ -365,3 +365,9 @@ tr.sel td { background: color-mix(in srgb, var(--shiqing) 8%, transparent); }
 .lr-k .up small { display: block; font-size: .7rem; color: var(--dai-soft); }
 .lr-k .down { border-top: 1px solid var(--line); }
 .lr-pan td, .lr-pan th { text-align: center; padding: .25rem .3rem; }
+
+/* iPhone 刘海 / 灵动岛 / Home 指示条：添加到主屏幕或横屏时让出安全区 */
+@supports (padding: env(safe-area-inset-top)) {
+  #root { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .drawer { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+}

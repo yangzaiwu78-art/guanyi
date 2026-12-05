@@ -14,15 +14,19 @@
         "NSCameraUsageDescription": "用于拍摄手相、面相、户型或住宅照片进行识别，照片仅在你确认后上传。",
         "NSPhotoLibraryUsageDescription": "用于选择手相、面相、户型或住宅照片进行识别。",
         "NSLocationWhenInUseUsageDescription": "用于罗盘的磁偏角校正，不会保存你的位置。",
-        "NSMotionUsageDescription": "用于手机罗盘测量房屋朝向和摇一摇起卦。"
-      }
+        "NSMotionUsageDescription": "用于手机罗盘测量房屋朝向和摇一摇起卦。",
+        "UIViewControllerBasedStatusBarAppearance": false,
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "requireFullScreen": false
     },
     "android": {
       "package": "com.example.guanyi",
       "permissions": [
         "CAMERA",
         "ACCESS_COARSE_LOCATION"
-      ]
+      ],
+      "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [
       [
@@ -55,7 +59,15 @@
       "expo-asset"
     ],
     "extra": {
-      "apiBase": "https://api.example.com"
-    }
+      "mode": "local",
+      "apiBase": "",
+      "region": "global",
+      "_说明": "mode=local：本机模式（不需要服务器、不需要登录）；改成 server 并填写 apiBase（如 https://api.example.com）即切回服务器模式"
+    },
+    "androidStatusBar": {
+      "translucent": true,
+      "backgroundColor": "#00000000"
+    },
+    "backgroundColor": "#eef1f0"
   }
 }

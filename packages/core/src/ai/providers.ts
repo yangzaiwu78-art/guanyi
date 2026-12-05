@@ -1,4 +1,5 @@
 // 模型供应商适配器：OpenAI 兼容协议、Anthropic、Google Gemini、离线模板（mock）
+// 服务器与手机「本机模式」共用；手机上直接从手机连到模型服务商。
 import { mockChat, mockModels } from './mock';
 
 export type ProviderKind = 'openai' | 'anthropic' | 'gemini' | 'mock';
@@ -29,16 +30,32 @@ export const PROVIDER_PRESETS: { key: string; name: string; kind: ProviderKind; 
 const trimSlash = (s: string) => s.replace(/\/+$/, '');
 const estimateTokens = (s: string) => Math.ceil(s.length / 1.6);
 
+// ---------- 网络层（可替换）：Node / 网页用 fetch 流式读取；React Native 用 XMLHttpRequest 增量读取 ----------
+export interface HttpResponseLike { ok: boolean; status: number; text(): Promise<string>; chunks(): AsyncIterable<string> }
+export type HttpTransport = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<HttpResponseLike>;
+
+export const fetchTransport: HttpTransport = async (url, init) => {
+  const res = await fetch(url, init);
+  return {
+    ok: res.ok, status: res.status,
+    text: () => res.text(),
+    async *chunks() {
+      if (!res.body) { yield await res.text(); return; }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      for (;;) { const { done, value } = await reader.read(); if (done) break; yield dec.decode(value, { stream: true }); }
+    },
+  };
+};
+let transport: HttpTransport = fetchTransport;
+/** 替换网络层（手机端传入基于 XMLHttpRequest 的实现） */
+export function setHttpTransport(t: HttpTransport) { transport = t; }
+
 /** 读取 SSE 流，逐条返回 data 内容 */
-async function* sseData(res: Response): AsyncGenerator<string> {
-  if (!res.body) return;
-  const reader = res.body.getReader();
-  const dec = new TextDecoder();
+async function* sseData(res: HttpResponseLike): AsyncGenerator<string> {
   let buf = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
+  for await (const chunk of res.chunks()) {
+    buf += chunk;
     let idx;
     while ((idx = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, idx).replace(/\r$/, '');
@@ -49,12 +66,17 @@ async function* sseData(res: Response): AsyncGenerator<string> {
   if (buf.startsWith('data:')) yield buf.slice(5).trim();
 }
 
-async function failIfBad(res: Response, who: string) {
+async function failIfBad(res: HttpResponseLike, who: string) {
   if (res.ok) return;
   let detail = '';
   try { detail = (await res.text()).slice(0, 300); } catch { /* ignore */ }
   throw new Error(`${who} 返回 ${res.status}：${detail}`);
 }
+const getJson = async (url: string, headers: Record<string, string>, who: string) => {
+  const res = await transport(url, { method: 'GET', headers });
+  await failIfBad(res, who);
+  return JSON.parse(await res.text());
+};
 
 export async function* streamChat(p: ProviderCfg, r: ChatRequest): AsyncGenerator<string, ChatUsage> {
   const inText = r.system + r.messages.map((m) => m.content).join('\n');
@@ -69,7 +91,7 @@ export async function* streamChat(p: ProviderCfg, r: ChatRequest): AsyncGenerato
         ? { role: m.role, content: [{ type: 'text', text: m.content }, ...m.images.map((im) => ({ type: 'image_url', image_url: { url: `data:${im.mime};base64,${im.data}` } }))] }
         : { role: m.role, content: m.content })),
     ];
-    const res = await fetch(`${trimSlash(p.baseUrl)}/chat/completions`, {
+    const res = await transport(`${trimSlash(p.baseUrl)}/chat/completions`, {
       method: 'POST', signal: r.signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.apiKey}` },
       body: JSON.stringify({ model: r.model, messages, temperature: r.temperature, max_tokens: r.maxTokens, stream: true, stream_options: { include_usage: true } }),
@@ -89,7 +111,7 @@ export async function* streamChat(p: ProviderCfg, r: ChatRequest): AsyncGenerato
         ? [...m.images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.data } })), { type: 'text', text: m.content }]
         : m.content,
     }));
-    const res = await fetch(`${trimSlash(p.baseUrl || 'https://api.anthropic.com')}/v1/messages`, {
+    const res = await transport(`${trimSlash(p.baseUrl || 'https://api.anthropic.com')}/v1/messages`, {
       method: 'POST', signal: r.signal,
       headers: { 'Content-Type': 'application/json', 'x-api-key': p.apiKey, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model: r.model, system: r.system, messages, max_tokens: r.maxTokens, temperature: r.temperature, stream: true }),
@@ -110,7 +132,7 @@ export async function* streamChat(p: ProviderCfg, r: ChatRequest): AsyncGenerato
       parts: [...(m.images || []).map((im) => ({ inline_data: { mime_type: im.mime, data: im.data } })), { text: m.content }],
     }));
     const model = r.model.replace(/^models\//, '');
-    const res = await fetch(`${trimSlash(p.baseUrl || 'https://generativelanguage.googleapis.com')}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+    const res = await transport(`${trimSlash(p.baseUrl || 'https://generativelanguage.googleapis.com')}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
       method: 'POST', signal: r.signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': p.apiKey },
       body: JSON.stringify({ contents, systemInstruction: { parts: [{ text: r.system }] }, generationConfig: { temperature: r.temperature, maxOutputTokens: r.maxTokens } }),
@@ -133,21 +155,15 @@ export async function listModels(p: ProviderCfg): Promise<ModelInfo[]> {
   const visionGuess = (id: string) => /(vision|vl|4o|gpt-4\.1|gpt-5|gpt-6|claude|gemini|muse|omni|qwen-vl|doubao.*vision|glm-4v|kimi.*vision)/i.test(id);
   if (p.kind === 'mock') return mockModels();
   if (p.kind === 'openai') {
-    const res = await fetch(`${trimSlash(p.baseUrl)}/models`, { headers: { Authorization: `Bearer ${p.apiKey}` } });
-    await failIfBad(res, p.name);
-    const j: any = await res.json();
+    const j: any = await getJson(`${trimSlash(p.baseUrl)}/models`, { Authorization: `Bearer ${p.apiKey}` }, p.name);
     return (j.data || []).map((m: any) => ({ id: m.id, vision: visionGuess(m.id) })).sort((a: ModelInfo, b: ModelInfo) => a.id.localeCompare(b.id));
   }
   if (p.kind === 'anthropic') {
-    const res = await fetch(`${trimSlash(p.baseUrl || 'https://api.anthropic.com')}/v1/models?limit=100`, { headers: { 'x-api-key': p.apiKey, 'anthropic-version': '2023-06-01' } });
-    await failIfBad(res, p.name);
-    const j: any = await res.json();
+    const j: any = await getJson(`${trimSlash(p.baseUrl || 'https://api.anthropic.com')}/v1/models?limit=100`, { 'x-api-key': p.apiKey, 'anthropic-version': '2023-06-01' }, p.name);
     return (j.data || []).map((m: any) => ({ id: m.id, label: m.display_name, vision: true }));
   }
   if (p.kind === 'gemini') {
-    const res = await fetch(`${trimSlash(p.baseUrl || 'https://generativelanguage.googleapis.com')}/v1beta/models?pageSize=200`, { headers: { 'x-goog-api-key': p.apiKey } });
-    await failIfBad(res, p.name);
-    const j: any = await res.json();
+    const j: any = await getJson(`${trimSlash(p.baseUrl || 'https://generativelanguage.googleapis.com')}/v1beta/models?pageSize=200`, { 'x-goog-api-key': p.apiKey }, p.name);
     return (j.models || [])
       .filter((m: any) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent'))
       .map((m: any) => ({ id: String(m.name).replace(/^models\//, ''), label: m.displayName, vision: true }));

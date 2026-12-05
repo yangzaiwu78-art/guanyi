@@ -1,11 +1,11 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { AppProvider, Loading, SERIF, useApp } from './core';
+import { AppProvider, Loading, SERIF, TopInset, useApp } from './core';
 import { AlmanacScreen, BaziScreen, DivineResultScreen, DivineScreen, HomeScreen } from './screens/main';
 import { CompassScreen } from './screens/compass';
 import { ShishiScreen } from './screens/shishi';
@@ -13,9 +13,11 @@ import { ZiweiScreen, FengshuiScreen, HehunScreen, MeScreen, NamingScreen, Profi
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
-const TABS: [string, React.ComponentType<any>, string, string][] = [
+/** 标签页没有导航栏：告诉页面让出状态栏（刘海 / 灵动岛）的高度 */
+const withTopInset = (C: React.ComponentType<any>) => function TabPage(p: any) { return <TopInset.Provider value><C {...p} /></TopInset.Provider>; };
+const TABS: [string, React.ComponentType<any>, string, string][] = ([
   ['Home', HomeScreen, '今', '今日'], ['Bazi', BaziScreen, '命', '命盘'], ['Divine', DivineScreen, '卜', '占卜'], ['Almanac', AlmanacScreen, '历', '黄历'], ['Tools', ToolsScreen, '器', '工具'], ['Me', MeScreen, '我', '我的'],
-];
+] as [string, React.ComponentType<any>, string, string][]).map(([n, C, g, l]) => [n, withTopInset(C), g, l]);
 
 function Tabs() {
   const { c, t } = useApp();
@@ -30,11 +32,11 @@ function Tabs() {
 
 function Root() {
   const { ready, c, t } = useApp();
-  if (!ready) return <Loading />;
+  if (!ready) return <View style={{ flex: 1, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center' }}><StatusBar style={c.bg === '#161b21' ? 'light' : 'dark'} translucent backgroundColor="transparent" /><Loading /></View>;
   const base = c.bg === '#161b21' ? DarkTheme : DefaultTheme;
   return (
     <NavigationContainer theme={{ ...base, colors: { ...base.colors, background: c.bg, card: c.paper, text: c.ink, border: c.line, primary: c.red } }}>
-      <StatusBar style={c.bg === '#161b21' ? 'light' : 'dark'} />
+      <StatusBar style={c.bg === '#161b21' ? 'light' : 'dark'} translucent backgroundColor="transparent" />
       <Stack.Navigator screenOptions={{ headerTintColor: c.ink, headerStyle: { backgroundColor: c.paper }, headerTitleStyle: { fontFamily: SERIF } }}>
         <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
         <Stack.Screen name="DivineResult" component={DivineResultScreen} options={{ title: t('卦象') }} />
