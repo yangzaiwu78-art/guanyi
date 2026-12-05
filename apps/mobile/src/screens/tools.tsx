@@ -8,14 +8,14 @@ import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { SHICHEN_OPTIONS } from '@yijing/engine';
-import { LuopanView } from '../luopan';
-import { LANG_LABEL, type Lang } from '@yijing/client';
+import { LuopanView, headingThrottle } from '../luopan';
+import { LANG_LABEL, TIMEZONE_OPTIONS, findPlace, searchPlaces, type Lang, type Place } from '@yijing/client';
 import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad, MODE, localBackend } from '../core';
 import { InsightCards } from '../insight';
 import { ReminderCard } from '../reminders';
 
 export function ToolsScreen({ navigation }: any) {
-  const items: [string, string, string][] = [['Ziwei', '紫微斗数', '十二宫、主星、四化与大限'], ['Hehun', '合婚 · 配对', '两人的五行与夫妻宫'], ['Naming', '起名改名', '按喜用神与五格起名'], ['Fengshui', '风水看图', '户型、实景、罗盘坐向'], ['Xiang', '手相面相', '拍照识别后逐项确认'], ['Profiles', '命主档案', '命主信息'], ['Records', '我的记录', '卦例、报告与批注']];
+  const items: [string, string, string][] = [['Books', '典籍书房', '三命通会、滴天髓、地理五诀等原文，可搜索、可问 AI'], ['Ziwei', '紫微斗数', '十二宫、主星、四化与大限'], ['Hehun', '合婚 · 配对', '两人的五行与夫妻宫'], ['Naming', '起名改名', '按喜用神与五格起名'], ['Fengshui', '风水看图', '户型、实景、罗盘坐向'], ['Xiang', '手相面相', '拍照识别后逐项确认'], ['Profiles', '命主档案', '命主信息'], ['Records', '我的记录', '卦例、报告与批注']];
   const { t } = useApp();
   return (
     <Screen title="工具">
@@ -24,7 +24,49 @@ export function ToolsScreen({ navigation }: any) {
   );
 }
 
-const CITIES: [string, number, string][] = [['北京', 116.4, 'Asia/Shanghai'], ['上海', 121.47, 'Asia/Shanghai'], ['广州', 113.26, 'Asia/Shanghai'], ['深圳', 114.06, 'Asia/Shanghai'], ['香港', 114.17, 'Asia/Hong_Kong'], ['澳门', 113.54, 'Asia/Macau'], ['台北', 121.56, 'Asia/Taipei'], ['新加坡', 103.82, 'Asia/Singapore'], ['吉隆坡', 101.69, 'Asia/Kuala_Lumpur'], ['曼谷', 100.5, 'Asia/Bangkok'], ['雅加达', 106.85, 'Asia/Jakarta'], ['马尼拉', 120.98, 'Asia/Manila']];
+/** 出生地：可直接输入任何地名；常用城市自动带出经度与时区，列表外的地方手动填经度，或用手机定位 */
+function BirthPlace({ f, setF }: { f: any; setF: (x: any) => void }) {
+  const { c, t } = useApp();
+  const [focus, setFocus] = useState(false);
+  const [msg, setMsg] = useState('');
+  const sugg = focus && f.city ? searchPlaces(f.city, 6).filter((p) => p.name !== f.city) : [];
+  const pick = (p: Place) => { setF({ ...f, city: p.name, lon: String(p.lon), tz: p.tz }); setFocus(false); };
+  const tzs = TIMEZONE_OPTIONS.some(([v]) => v === f.tz) ? TIMEZONE_OPTIONS : [[f.tz, f.tz] as [string, string], ...TIMEZONE_OPTIONS];
+  const locate = async () => {
+    setMsg('');
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) { setMsg(t('没有定位权限，请手动填写经度')); return; }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || f.tz;
+      setF({ ...f, lon: String(Math.round(pos.coords.longitude * 100) / 100), tz });
+      setMsg(t('已按当前位置填写经度（适用于在本地出生的情况）'));
+    } catch (e) { setMsg((e as Error).message); }
+  };
+  return (
+    <View>
+      <Field label="出生地" value={f.city} placeholder={t('输入城市或地名，如：潮州、槟城、Vancouver')} maxLength={60}
+        onFocus={() => setFocus(true)} onBlur={() => setTimeout(() => setFocus(false), 200)}
+        onChangeText={(v) => { const p = findPlace(v); setF({ ...f, city: v, ...(p ? { lon: String(p.lon), tz: p.tz } : {}) }); }} />
+      {sugg.length > 0 && (
+        <View style={[styles.row, { marginTop: -4, marginBottom: 6 }]}>
+          {sugg.map((p) => (
+            <Pressable key={p.name} onPress={() => pick(p)} style={{ borderWidth: 1, borderColor: c.line, borderRadius: 3, paddingHorizontal: 8, paddingVertical: 4, marginRight: 6, marginBottom: 6 }}>
+              <Text style={{ color: c.blue }}>{t(p.name)}<Text style={{ color: c.soft, fontSize: 12 }}>{p.en ? ` ${p.en}` : ''} {p.lon > 0 ? 'E' : 'W'}{Math.abs(p.lon)}°</Text></Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      <View style={[styles.row, { alignItems: 'flex-end' }]}>
+        <View style={{ flex: 1, marginRight: 6 }}><Field label="经度（东经为正，西经为负）" keyboardType="numbers-and-punctuation" value={f.lon} onChangeText={(v) => setF({ ...f, lon: v })} placeholder={t('如 113.26')} /></View>
+        <Btn small title="用手机定位" onPress={locate} />
+      </View>
+      <Choice label="时区" value={f.tz} options={tzs.map(([v, l]) => ({ v, l: t(l) }))} onChange={(v) => setF({ ...f, tz: v })} />
+      <P small soft>{t('经度用于真太阳时校正（每差 1° 约差 4 分钟）。列表里没有的地方，直接输入地名并填写经度即可；不填经度则按时区标准时间排盘。')}</P>
+      {!!msg && <P small soft>{msg}</P>}
+    </View>
+  );
+}
 
 export function ProfilesScreen({ route }: any) {
   const { t, profiles, refreshProfiles } = useApp();
@@ -34,14 +76,15 @@ export function ProfilesScreen({ route }: any) {
   useEffect(() => {
     if (!editing) return;
     const b = editing.birth || {};
-    setF({ name: editing.name || '', relation: editing.relation || '本人', gender: editing.gender || 'male', calendar: b.calendar || 'solar', y: String(b.year || ''), m: String(b.month || ''), d: String(b.day || ''), time: b.hour !== undefined && !b.hourUnknown ? `${b.hour}:${String(b.minute || 0).padStart(2, '0')}` : '', timeMode: typeof b.shichen === 'number' ? 'shichen' : b.hourUnknown ? 'unknown' : 'exact', shichen: typeof b.shichen === 'number' ? String(b.shichen) : '', city: b.placeName || '', leap: !!b.leap, consent: !!editing.id });
+    setF({ name: editing.name || '', relation: editing.relation || '本人', gender: editing.gender || 'male', calendar: b.calendar || 'solar', y: String(b.year || ''), m: String(b.month || ''), d: String(b.day || ''), time: b.hour !== undefined && !b.hourUnknown ? `${b.hour}:${String(b.minute || 0).padStart(2, '0')}` : '', timeMode: typeof b.shichen === 'number' ? 'shichen' : b.hourUnknown ? 'unknown' : 'exact', shichen: typeof b.shichen === 'number' ? String(b.shichen) : '', city: b.placeName || '', lon: b.longitude === undefined || b.longitude === null ? '' : String(b.longitude), tz: b.timezone || 'Asia/Shanghai', leap: !!b.leap, consent: !!editing.id });
   }, [editing]);
   const save = async () => {
     setErr('');
     if (f.relation !== '本人' && !f.consent) { setErr(t('为他人建档前，请确认已获得对方同意')); return; }
-    const city = CITIES.find((x) => x[0] === f.city);
+    const lon = String(f.lon ?? '').trim() === '' ? undefined : Number(f.lon);
+    if (lon !== undefined && !(lon >= -180 && lon <= 180)) { setErr(t('经度应在 -180 到 180 之间')); return; }
     const [hh, mm] = f.timeMode === 'exact' && f.time ? f.time.split(':').map(Number) : [undefined, undefined];
-    const body = { name: f.name, relation: f.relation, gender: f.gender, birth: { calendar: f.calendar, year: Number(f.y), month: Number(f.m), day: Number(f.d), leap: f.leap, hour: hh, minute: mm, hourUnknown: f.timeMode === 'unknown' || (f.timeMode === 'exact' && !f.time), shichen: f.timeMode === 'shichen' && f.shichen !== '' ? Number(f.shichen) : undefined, timezone: city?.[2] || 'Asia/Shanghai', longitude: city?.[1], placeName: f.city || undefined } };
+    const body = { name: f.name, relation: f.relation, gender: f.gender, birth: { calendar: f.calendar, year: Number(f.y), month: Number(f.m), day: Number(f.d), leap: f.leap, hour: hh, minute: mm, hourUnknown: f.timeMode === 'unknown' || (f.timeMode === 'exact' && !f.time), shichen: f.timeMode === 'shichen' && f.shichen !== '' ? Number(f.shichen) : undefined, timezone: f.tz || 'Asia/Shanghai', longitude: lon, placeName: String(f.city || '').trim() || undefined } };
     try { if (editing.id) await api.put(`/api/profiles/${editing.id}`, body); else await api.post('/api/profiles', body); await refreshProfiles(); setEditing(null); } catch (e) { setErr((e as Error).message); }
   };
   return (
@@ -59,7 +102,7 @@ export function ProfilesScreen({ route }: any) {
           <Seg value={f.timeMode || 'exact'} options={[['exact', '精确时间'], ['shichen', '选择时段'], ['unknown', '时辰不详']]} onChange={(v) => setF({ ...f, timeMode: v })} />
           {(f.timeMode || 'exact') === 'exact' && <Field label="出生时间" placeholder="HH:MM" value={f.time} onChangeText={(v) => setF({ ...f, time: v })} />}
           {f.timeMode === 'shichen' && <Choice label="时段" value={f.shichen} options={SHICHEN_OPTIONS.map((o, i) => ({ v: String(i), l: t(o) }))} onChange={(v) => setF({ ...f, shichen: v })} />}
-          <Choice label="出生地" value={f.city} options={CITIES.map((x) => ({ v: x[0], l: t(x[0]) }))} onChange={(v) => setF({ ...f, city: v })} />
+          <BirthPlace f={f} setF={setF} />
           {f.relation !== '本人' && <Choice label="我已获得对方同意保存其出生信息" value={f.consent ? '1' : '0'} options={[{ v: '1', l: t('是') }, { v: '0', l: t('否') }]} onChange={(v) => setF({ ...f, consent: v === '1' })} />}
           <Err msg={err} />
           <View style={styles.row}><Btn primary title={editing.id ? '保存档案' : '创建档案'} onPress={save} /><Btn title="取消" onPress={() => setEditing(null)} /></View>
@@ -164,7 +207,7 @@ export function FengshuiScreen() {
     (async () => {
       const p = await Location.requestForegroundPermissionsAsync();
       if (!p.granted) { setErr(t('此设备或浏览器无法读取罗盘，请用手机 App 或实体罗盘测量后手动填写度数。')); setLive(false); return; }
-      sub = await Location.watchHeadingAsync((h) => setDeg(Math.round(h.magHeading * 10) / 10)); // 罗盘以磁北为准，与传统罗盘一致
+      sub = await Location.watchHeadingAsync(headingThrottle(setDeg)); // 罗盘以磁北为准，与传统罗盘一致
     })();
     return () => sub?.remove();
   }, [live, t]);

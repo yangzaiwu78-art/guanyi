@@ -5,7 +5,7 @@ import * as Location from 'expo-location';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { MOUNTAINS, MOUNTAIN_ELEMENT, STAR_NAMES, bazhai, flyingStars, luopanReading, guaYearOf, jdnFromLunar, lifeGua, mountainOf, periodOf, ymdFromJdn } from '@yijing/engine';
 import { Btn, Card, Choice, Err, Field, H, P, SERIF, Screen, Seg, TxNote, elColor, styles, useApp, useTx } from '../core';
-import { LuopanView } from '../luopan';
+import { LuopanView, headingThrottle } from '../luopan';
 
 const GRID = ['巽', '离', '坤', '震', '中', '兑', '艮', '坎', '乾'];
 
@@ -34,7 +34,7 @@ export function CompassScreen() {
     (async () => {
       const p = await Location.requestForegroundPermissionsAsync();
       if (!p.granted) { setErr(t('此设备或浏览器无法读取罗盘，请用手机 App 或实体罗盘测量后手动填写度数。')); setLive(false); return; }
-      sub = await Location.watchHeadingAsync((h) => setDeg(Math.round(h.magHeading * 10) / 10));
+      sub = await Location.watchHeadingAsync(headingThrottle(setDeg));
     })();
     return () => sub?.remove();
   }, [live, t]);

@@ -197,3 +197,40 @@ test('本机模式：手机直接连模型服务商（Key 存安全存储），�
   assert.equal((await b.get('/api/profiles')).length, 0);
   assert.equal((await b.get('/api/me/model')).config, null);
 });
+
+test('本机模式书房：内置书 + 本机导入 TXT，查原文、原文问 AI（离线模板）', async () => {
+  const fsm = await import('node:fs');
+  const pathm = await import('node:path');
+  const sample = fsm.readFileSync(pathm.join(pathm.dirname(new URL(import.meta.url).pathname), '../../../apps/server/test/fixtures/sample.txt'), 'utf8');
+  const packs = new Map<string, any>(), texts = new Map<string, any>();
+  const books = {
+    listPacks: async () => [...packs.values()],
+    loadChapters: async (id: string) => texts.get(id),
+    save: async (b: any) => { const { chapters, ...pack } = b; packs.set(b.meta.id, pack); texts.set(b.meta.id, chapters); },
+    remove: async (id: string) => { packs.delete(id); texts.delete(id); },
+  };
+  const b = createLocalBackend({ storage: memKV(), getLang: () => 'zh-Hans', books });
+  const imp = await b.post('/api/books/import', { title: '测试命书', text: sample, modules: ['八字'] });
+  assert.equal(imp.chapters, 4);
+  const list = await b.get('/api/books');
+  assert.ok(list.some((x: any) => x.id === imp.id && x.status === 'full'));
+  const refs = await b.post('/api/books/refs', { kind: 'bazi', items: ['年支见天乙贵人', '没有术语的句子'] });
+  assert.equal(refs[0][0].chapterTitle, '論天乙貴人');
+  assert.deepEqual(refs[1], []);
+  const ch = await b.get(`/api/books/${imp.id}/chapters/${refs[0][0].chapter}`);
+  assert.equal(ch.meta.hasPdf, false);
+  const p = await b.post('/api/profiles', { name: '本人', gender: 'male', birth: BIRTH });
+  const c = await collect(b, '/api/ai/chat', { anchor: { kind: 'book', refId: imp.id, itemKey: `para:${refs[0][0].chapter}:0`, label: '《测试命书》論天乙貴人', fromKind: 'bazi', fromRef: p.id }, message: '什么意思？' });
+  assert.ok(c.text.includes('测试命书') && c.text.includes('天乙貴人者'), c.text);
+  await b.del(`/api/books/${imp.id}`);
+  assert.ok((await b.get('/api/books')).every((x: any) => x.id !== imp.id || x.status === 'catalog'));
+});
+
+test('财运专题：财星喜忌、身财平衡、财库、未来十年财运（离线模板也有内容）', async () => {
+  const b = createLocalBackend({ storage: memKV(), getLang: () => 'zh-Hans' });
+  const p = await b.post('/api/profiles', { name: '本人', gender: 'male', birth: BIRTH });
+  const r = await collect(b, '/api/ai/reading', { kind: 'wealth', profileId: p.id });
+  assert.ok(!r.error, String(r.error?.message));
+  for (const k of ['财运概要', '财星', '身财平衡', '求财方式', '财库', '未来十年']) assert.ok(r.text.includes(k), k);
+  assert.ok(/\d{4}年（..）：财运 \d+ 分/.test(r.text));
+});

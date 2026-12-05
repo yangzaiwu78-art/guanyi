@@ -17,14 +17,17 @@ import {
 } from './services';
 import {
   READING_KINDS, almanacMonth, brandReq, calendarConvert, chatBaseContext, englishReq, fengshuiReq, hehunReq, industries, jieqiOfYear, liurenReq, liuyaoReq, meihuaReq,
-  namingEvaluate, namingReq, parseDate, parseJsonArray, qimenReq, qimenTopics, todayCN, xiangxueReq, zeriReq, type NewRecord,
+  namingEvaluate, namingReq, parseDate, parseJsonArray, bookChatContext, qimenReq, qimenTopics, todayCN, xiangxueReq, zeriReq, type NewRecord,
 } from '@yijing/core';
 import { DEFAULT_LIMITS, TIERS, checkQuota, extractJson, getRoute, runAI, tierOf, type Tier } from './ai/gateway';
 import { PROVIDER_PRESETS, listModels, streamChat, type ProviderKind } from '@yijing/core';
 import { DEFAULT_PROMPTS, activePrompt, savePrompt } from './ai/prompts';
 import { DEFAULT_CRISIS_MESSAGE, checkInput } from './ai/safety';
+import { registerBookRoutes } from './books/routes';
+import { library } from './books/store';
 
 export const router = new Router();
+registerBookRoutes(router);
 /** 保存业务结果为记录，并附上吉凶一览 */
 const saveNew = (user: User, r: NewRecord) => ({ id: saveRecord(user, r.kind, r.title, r.input, r.result, r.profileId), result: r.result, insight: insightOf(r.kind, r.result) });
 const SESSION_DAYS = 90;
@@ -346,12 +349,13 @@ router.post('/api/ai/chat', 'user', async ({ user, body, ip, res, lang }) => {
   }
   try {
     checkQuota(user, ip);
-    const base = chatBaseContext(dalOf(user!), anchor);
+    const isBook = anchor.kind === 'book';
+    const base = isBook ? await bookChatContext(library, dalOf(user!), anchor) : chatBaseContext(dalOf(user!), anchor);
     const history = q.all('SELECT role, content FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 12', conv.id).reverse();
     const ac = new AbortController();
     res.on('close', () => { if (!res.writableEnded) ac.abort(); });
     const r = await runAI({
-      task: 'chat.followup', lang, context: { anchor, base }, knowledgeTerms: [anchor.label, ...(String(anchor.value || '').match(/[一-鿿]{2,4}/g) || [])],
+      task: isBook ? 'chat.book' : 'chat.followup', lang, context: { anchor, base }, knowledgeTerms: [anchor.label, ...(String(anchor.value || '').match(/[一-鿿]{2,4}/g) || [])],
       messages: history.map((h) => ({ role: h.role as 'user' | 'assistant', content: h.content })), user, ip, signal: ac.signal,
       onDelta: (t) => send({ type: 'delta', text: t }),
     });

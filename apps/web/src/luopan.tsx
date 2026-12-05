@@ -15,7 +15,8 @@ function wedge(a0: number, a1: number, r0: number, r1: number) {
   return `M${x0} ${y0}A${r1} ${r1} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r0} ${r0} 0 ${large} 0 ${x3} ${y3}Z`;
 }
 
-function Ring({ ring, hi }: { ring: LuopanRing; hi?: { center: number; half: number; color: string }[] }) {
+const Ring = React.memo(RingImpl, (a, b) => a.ring === b.ring && JSON.stringify(a.hi) === JSON.stringify(b.hi));
+function RingImpl({ ring, hi }: { ring: LuopanRing; hi?: { center: number; half: number; color: string }[] }) {
   const r0 = ring.inner * R, r1 = ring.outer * R, rm = (r0 + r1) / 2;
   const fs = ring.key === 'jieqi' ? 11 : ring.key === 'yuan' ? 10 : ring.key === 'dir' ? 12 : ring.key === 'di' ? 19 : ring.key === 'xiantian' ? 20 : ring.key === 'houtian' ? 15 : 14;
   return (
@@ -48,7 +49,9 @@ function Ring({ ring, hi }: { ring: LuopanRing; hi?: { center: number; half: num
   );
 }
 
-function DegreeRing({ ring }: { ring: LuopanRing }) {
+// 盘面刻度与文字只在语言变化时重绘，读数变化只动指针（手机陀螺仪每秒几十次读数）
+const DegreeRing = React.memo(DegreeRingImpl);
+function DegreeRingImpl({ ring }: { ring: LuopanRing }) {
   const r0 = ring.inner * R, r1 = ring.outer * R;
   return (
     <g>
@@ -143,14 +146,18 @@ export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) =
 
   useEffect(() => {
     if (!live) return;
+    let raf = 0, pending: number | null = null, lastDeg = -999;
     const h = (e: any) => {
       // 罗盘以磁北为准（与传统罗盘一致）：iOS 用 webkitCompassHeading，Android 用绝对方向
       const heading = typeof e.webkitCompassHeading === 'number' ? e.webkitCompassHeading : e.absolute && typeof e.alpha === 'number' ? (360 - e.alpha) % 360 : null;
-      if (heading !== null) set(heading);
+      if (heading === null || Math.abs(((heading - lastDeg + 540) % 360) - 180) < 0.3) return;
+      // 每帧最多更新一次
+      pending = heading;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (pending !== null) { lastDeg = pending; set(pending); } });
     };
     addEventListener('deviceorientationabsolute', h as any);
     addEventListener('deviceorientation', h as any);
-    return () => { removeEventListener('deviceorientationabsolute', h as any); removeEventListener('deviceorientation', h as any); };
+    return () => { cancelAnimationFrame(raf); removeEventListener('deviceorientationabsolute', h as any); removeEventListener('deviceorientation', h as any); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live]);
   const startLive = async () => {

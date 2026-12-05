@@ -1,3 +1,4 @@
+import { ALL_HEXAGRAMS } from '@yijing/engine';
 // 今日、命盘、占卜、黄历
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -132,6 +133,7 @@ export function BaziScreen() {
           <InsightCards insight={data.insight} mk={(k, label, value, basis) => A(k, label, value, basis, year)} title={`${year}年吉凶一览`} />
           <Reading kind="bazi" refId={pid} label="综合命书" />
           <Reading kind="liunian" refId={pid} extra={{ year }} label={`${year}年运势详批`} />
+          <TopicReports pid={pid} />
         </>;
       })()}
     </Screen>
@@ -190,7 +192,7 @@ export function DivineScreen({ navigation }: any) {
   );
 }
 
-export function DivineResultScreen({ route }: any) {
+export function DivineResultScreen({ route, navigation }: any) {
   const { c, t } = useApp();
   const id = route.params.id;
   const { data, error, loading } = useLoad(() => api.get(`/api/records/${id}`), [id]);
@@ -207,6 +209,12 @@ export function DivineResultScreen({ route }: any) {
           {r.changed && <View style={{ alignItems: 'center' }}><Hexagram lines={r.changed.lines} /><Text style={{ fontFamily: SERIF, color: c.ink }}>{r.changed.fullName}</Text></View>}
         </View>
         <P style={{ marginTop: 8, fontFamily: SERIF }}>{r.main.name}：{r.main.judgment}</P>
+        <View style={[styles.row, { marginTop: 4 }]}>
+          {[r.main, r.changed].filter(Boolean).map((h: any) => {
+            const n = h.number || ALL_HEXAGRAMS().find((x) => x.fullName === h.fullName)?.number;
+            return n ? <Btn key={h.fullName} small title={`《周易》${h.fullName}`} onPress={() => navigation.navigate('Reader', { id: 'zhouyi', n, fromKind: data.kind, fromRef: id })} /> : null;
+          })}
+        </View>
       </Card>
       {data.kind === 'liuyao' ? (
         <Card>
@@ -270,5 +278,21 @@ export function AlmanacScreen() {
       <Btn primary title="查找未来 90 天吉日" onPress={async () => setZr(await api.post('/api/zeri', { event: ev, from: todayStr(), days: 90, profileIds: profiles.slice(0, 2).map((p) => p.id) }))} />
       {zr?.days.map((d: any) => <Pressable key={d.date} onPress={() => setDate(d.date)}><P small>{d.date} {d.lunar} {d.dayGz} · {d.reasons.join('；')}</P></Pressable>)}
     </Screen>
+  );
+}
+
+/** 专题报告：事业、财运、婚恋、健康 */
+function TopicReports({ pid }: { pid: string }) {
+  const { t } = useApp();
+  const [k, setK] = useState<'career' | 'wealth' | 'love' | 'health'>('wealth');
+  const label = { career: '事业专题', wealth: '财运专题', love: '婚恋感情专题', health: '健康养生专题' }[k];
+  return (
+    <View>
+      <H style={{ marginTop: 8 }}>{t('专题报告')}</H>
+      <Seg value={k} options={[['career', '事业'], ['wealth', '财运'], ['love', '婚恋'], ['health', '健康']]} onChange={setK} />
+      <Reading key={k} kind={k} refId={pid} label={label} />
+      {k === 'wealth' && <P small soft>{t('财运专题依传统命理推断财星强弱、求财方式与年份节奏，不构成任何投资建议。')}</P>}
+      {k === 'health' && <P small soft>{t('健康专题基于传统五行理论，仅供参考，不构成医疗诊断，身体不适请就医。')}</P>}
+    </View>
   );
 }

@@ -12,4 +12,6 @@ config.resolver.extraNodeModules = {
   '@yijing/client': path.resolve(workspaceRoot, 'packages/client'),
   '@yijing/core': path.resolve(workspaceRoot, 'packages/core'),
 };
+// 典籍正文作为资源文件随 App 发布，用到时才读取（不打进 JS 包，启动不变慢）
+config.resolver.assetExts.push('yjb');
 module.exports = config;

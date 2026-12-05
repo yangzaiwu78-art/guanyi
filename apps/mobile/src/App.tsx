@@ -1,11 +1,12 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
+import { BookScreen, BooksScreen, ReaderScreen } from './screens/books';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { AppProvider, Loading, SERIF, TopInset, useApp } from './core';
+import { AppProvider, Loading, SERIF, TopInset, navRef, useApp } from './core';
 import { AlmanacScreen, BaziScreen, DivineResultScreen, DivineScreen, HomeScreen } from './screens/main';
 import { CompassScreen } from './screens/compass';
 import { ShishiScreen } from './screens/shishi';
@@ -35,7 +36,7 @@ function Root() {
   if (!ready) return <View style={{ flex: 1, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center' }}><StatusBar style={c.bg === '#161b21' ? 'light' : 'dark'} translucent backgroundColor="transparent" /><Loading /></View>;
   const base = c.bg === '#161b21' ? DarkTheme : DefaultTheme;
   return (
-    <NavigationContainer theme={{ ...base, colors: { ...base.colors, background: c.bg, card: c.paper, text: c.ink, border: c.line, primary: c.red } }}>
+    <NavigationContainer ref={navRef} theme={{ ...base, colors: { ...base.colors, background: c.bg, card: c.paper, text: c.ink, border: c.line, primary: c.red } }}>
       <StatusBar style={c.bg === '#161b21' ? 'light' : 'dark'} translucent backgroundColor="transparent" />
       <Stack.Navigator screenOptions={{ headerTintColor: c.ink, headerStyle: { backgroundColor: c.paper }, headerTitleStyle: { fontFamily: SERIF } }}>
         <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
@@ -49,6 +50,9 @@ function Root() {
         <Stack.Screen name="Xiang" component={XiangScreen} options={{ title: t('相学') }} />
         <Stack.Screen name="Profiles" component={ProfilesScreen} options={{ title: t('档案') }} />
         <Stack.Screen name="Records" component={RecordsScreen} options={{ title: t('记录') }} />
+        <Stack.Screen name="Books" component={BooksScreen} options={{ title: t('典籍书房') }} />
+        <Stack.Screen name="Book" component={BookScreen} options={{ title: t('典籍') }} />
+        <Stack.Screen name="Reader" component={ReaderScreen} options={{ title: t('原文') }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

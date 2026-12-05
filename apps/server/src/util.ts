@@ -49,15 +49,17 @@ export interface Ctx {
 }
 export type Handler = (ctx: Ctx) => Promise<unknown> | unknown;
 export type AuthLevel = 'none' | 'optional' | 'user' | 'admin';
-interface Route { method: string; re: RegExp; keys: string[]; handler: Handler; auth: AuthLevel }
+interface Route { method: string; re: RegExp; keys: string[]; handler: Handler; auth: AuthLevel; raw?: boolean }
 
 export class Router {
   routes: Route[] = [];
-  add(method: string, pattern: string, auth: AuthLevel, handler: Handler) {
+  add(method: string, pattern: string, auth: AuthLevel, handler: Handler, raw = false) {
     const keys: string[] = [];
     const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '/?$');
-    this.routes.push({ method, re, keys, handler, auth });
+    this.routes.push({ method, re, keys, handler, auth, raw });
   }
+  /** 请求体不按 JSON 解析（大文件上传，处理函数自己读 ctx.req） */
+  upload(p: string, a: AuthLevel, h: Handler) { this.add('POST', p, a, h, true); }
   get(p: string, a: AuthLevel, h: Handler) { this.add('GET', p, a, h); }
   post(p: string, a: AuthLevel, h: Handler) { this.add('POST', p, a, h); }
   put(p: string, a: AuthLevel, h: Handler) { this.add('PUT', p, a, h); }

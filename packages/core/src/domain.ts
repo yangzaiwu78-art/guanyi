@@ -1,7 +1,7 @@
 // 业务逻辑（服务器与手机本机模式共用）：参数校验、排盘、起卦、合婚、起名、风水、择日、AI 上下文。
 // 数据读写通过 Dal 接口注入：服务器用数据库，手机用本机存储。
 import {
-  almanac, analyzeBazi, bazhai, BRANCHES, castCoins, CHAR_MAP, computeBazi, computeLiuren, computeLiuyao, computeQimen, computeZiwei, dailyFortune,
+  almanac, analyzeBazi, bazhai, controls, BRANCHES, castCoins, CHAR_MAP, computeBazi, computeLiuren, computeLiuyao, computeQimen, computeZiwei, dailyFortune,
   evaluateName, flyingStars, generateBrandNames, generateNames, guaYearOf, hehun, INDUSTRY_ELEMENT, interpretFeatures, jdnFromLunar, jdnFromYmd, lifeCurve,
   lifeGua, liunian, liuyue, lunarFromJdn, meihuaByNumbers, meihuaByTime, periodOf, qimenAdvice, QIMEN_TOPICS, QUESTION_CATEGORIES, selectDays, solarTermsOfYear,
   suggestEnglishNames, ymdFromJdn, ZERI_EVENTS, type BaziAnalysis, type BaziChart, type BirthInput, type PairMode,
@@ -110,10 +110,61 @@ export function insightOf(kind: string, result: any): Insight | undefined {
   return undefined;
 }
 
+// ---------------- 财运 ----------------
+const KU_OF: Record<string, string> = { 木: '未', 火: '戌', 金: '丑', 水: '辰', 土: '辰' };
+/** 财运分析：财星强弱与喜忌、求财方式、财库、风险、未来十年财运节奏 */
+export function wealthProfile(chart: BaziChart, an: BaziAnalysis, fromYear: number) {
+  const tg = an.tenGodCounts;
+  const n = (k: string) => tg[k] || 0;
+  const zheng = n('正财'), pian = n('偏财'), cai = zheng + pian;
+  const shishang = n('食神') + n('伤官'), bijie = n('比肩') + n('劫财'), guansha = n('正官') + n('七杀'), yin = n('正印') + n('偏印');
+  const caiEl = controls(chart.dayMaster.element);
+  const favor = an.yongshen.yong.includes(caiEl) || an.yongshen.xi.includes(caiEl) ? '喜' : an.yongshen.ji.includes(caiEl) ? '忌' : '平';
+  const strong = an.strength.level === '身强' || an.strength.level === '从强';
+  const weak = an.strength.level === '身弱' || an.strength.level === '从弱';
+  const branches = chart.pillars.map((p) => p.branchName);
+  const hasKu = branches.includes(KU_OF[caiEl]);
+  const items: { key: string; title: string; text: string; basis: string; tone: '吉' | '凶' | '平' }[] = [];
+  const caiLevel = cai >= 2.5 ? '财星旺' : cai >= 1 ? '财星有力' : cai > 0 ? '财星偏弱' : '财星不显';
+  items.push({
+    key: 'star', title: '财星', tone: favor === '喜' && cai >= 1 ? '吉' : favor === '忌' && cai >= 2.5 ? '凶' : '平',
+    text: `财为日主所克之${caiEl}，命中${caiLevel}（正财约 ${zheng.toFixed(1)}、偏财约 ${pian.toFixed(1)}），财星为${favor === '喜' ? '喜用' : favor === '忌' ? '忌神' : '闲神'}。${favor === '喜' ? '求财顺势，钱财能为己所用。' : favor === '忌' ? '财多反成负担，钱来钱去，宜重守成。' : '财运平稳，取决于大运流年引动。'}`,
+    basis: `十神分布与喜用神：${an.yongshen.summary}`,
+  });
+  items.push({
+    key: 'balance', title: '身财平衡', tone: strong && cai >= 1 ? '吉' : weak && cai >= 2.5 ? '凶' : '平',
+    text: strong ? (cai >= 1 ? '身强能任财，有能力把握机会、驾驭钱财。' : '身强而财轻，有本事但机会不足，宜主动开拓、借食伤生财。')
+      : weak ? (cai >= 2.5 ? '财多身弱（富屋贫人之象）：见钱多却难留住，宜先强身（学历、技能、合伙）再求财，忌贪大冒进。' : '身弱财轻，求财宜稳，靠专业与贵人，不宜高杠杆。')
+      : '日主中和，财运随大运起伏，量力而行即可。',
+    basis: `旺衰：${an.strength.level}（${an.strength.basis.slice(0, 2).join('；')}）`,
+  });
+  items.push({
+    key: 'style', title: '求财方式', tone: '平',
+    text: `${zheng >= pian ? '正财为主：适合稳定薪资、长期经营、积少成多，理财偏保守。' : '偏财为主：适合业务提成、投资经营、副业与人脉生财，进出较大，需设止损。'}${shishang >= 1.5 ? '食伤有力，可靠技术、创意、口才、作品生财（食伤生财）。' : ''}${guansha >= 1.5 && strong ? '官杀有力，可借职位、平台与管理生财。' : ''}${yin >= 2 && weak ? '印星有力，宜靠资质、学历、长辈或机构支持求财。' : ''}`,
+    basis: `正财 ${zheng.toFixed(1)}、偏财 ${pian.toFixed(1)}、食伤 ${shishang.toFixed(1)}、官杀 ${guansha.toFixed(1)}、印 ${yin.toFixed(1)}`,
+  });
+  if (bijie >= 2 && cai < 2) items.push({
+    key: 'jiecai', title: '比劫夺财', tone: '凶',
+    text: '比劫重而财星不旺，易因朋友、合伙、借贷、兄弟姐妹破财，合作宜分清账目、慎作担保。',
+    basis: `比劫约 ${bijie.toFixed(1)}，财星约 ${cai.toFixed(1)}`,
+  });
+  items.push({
+    key: 'ku', title: '财库', tone: hasKu ? '吉' : '平',
+    text: hasKu ? `地支见${KU_OF[caiEl]}，为${caiEl}财之库，有聚财、置产的能力；库逢冲开之年（大运流年冲${KU_OF[caiEl]}）易有大额进出。` : `原局不见${caiEl}财之库（${KU_OF[caiEl]}），钱财宜靠制度化储蓄、定投与不动产来「补库」。`,
+    basis: `财库：${caiEl}墓于${KU_OF[caiEl]}；原局地支 ${branches.join('')}`,
+  });
+  const years = Array.from({ length: 10 }, (_, i) => { const l = liunian(chart, an, fromYear + i); return { year: l.year, ganzhi: l.ganzhi, wealth: l.wealth, overall: l.overall, tags: l.tags }; });
+  const best = [...years].sort((a, b) => b.wealth - a.wealth).slice(0, 3).sort((a, b) => a.year - b.year);
+  const worst = [...years].sort((a, b) => a.wealth - b.wealth).slice(0, 2).sort((a, b) => a.year - b.year);
+  const dayun = (an.dayunScores || []).map((d) => ({ name: d.name, ages: `${d.startAge}-${d.endAge}岁`, years: `${d.startYear}-${d.endYear}`, wealth: d.wealth, phase: d.phase }));
+  const summary = `${caiLevel}，财为${favor === '喜' ? '喜用' : favor === '忌' ? '忌神' : '闲神'}，${an.strength.level}；未来十年财运较好的年份：${best.map((y) => `${y.year}（${y.wealth}分）`).join('、')}；需谨慎：${worst.map((y) => `${y.year}（${y.wealth}分）`).join('、')}。`;
+  return { summary, items, years, best, worst, dayun, element: caiEl, favor };
+}
+
 // ---------------- AI 上下文 ----------------
 /** 以档案为对象（而非记录）的解读类型 */
-export const PROFILE_KINDS = ['bazi', 'liunian', 'daily', 'career', 'health', 'love', 'ziwei'];
-export const READING_KINDS = ['bazi', 'liunian', 'daily', 'career', 'health', 'love', 'ziwei', 'liuyao', 'meihua', 'hehun', 'naming', 'fengshui', 'xiangxue', 'qimen', 'liuren'];
+export const PROFILE_KINDS = ['bazi', 'liunian', 'daily', 'career', 'wealth', 'health', 'love', 'ziwei'];
+export const READING_KINDS = ['bazi', 'liunian', 'daily', 'career', 'wealth', 'health', 'love', 'ziwei', 'liuyao', 'meihua', 'hehun', 'naming', 'fengshui', 'xiangxue', 'qimen', 'liuren'];
 
 /** 为 AI 构建上下文（只给模型需要的字段，控制长度） */
 export function buildReadingContext(dal: Dal, kind: string, ref: { recordId?: string; profileId?: string; year?: number; date?: string }) {
@@ -132,6 +183,10 @@ export function buildReadingContext(dal: Dal, kind: string, ref: { recordId?: st
     const y0i = ref.year || new Date().getFullYear();
     const insight = baziInsight(chart, analysis, liunian(chart, analysis, y0i), liuyue(chart, analysis, y0i));
     if (kind === 'bazi') return { context: { chart: slim, analysis, insight }, terms, cacheRef: pid };
+    if (kind === 'wealth') {
+      const y0 = new Date().getFullYear();
+      return { context: { topic: 'wealth', chart: slim, analysis: { strength: analysis.strength, yongshen: analysis.yongshen, geju: analysis.geju, tenGodCounts: analysis.tenGodCounts }, wealth: wealthProfile(chart, analysis, y0), insight }, terms: [...terms, '正财', '偏财', '财星'], cacheRef: `${pid}:${y0}` };
+    }
     if (['career', 'health', 'love'].includes(kind)) {
       const y0 = new Date().getFullYear();
       const years = Array.from({ length: 10 }, (_, i) => { const l = liunian(chart, analysis, y0 + i); return { year: l.year, ganzhi: l.ganzhi, overall: l.overall, career: l.career, wealth: l.wealth, love: l.love, health: l.health, tags: l.tags }; });

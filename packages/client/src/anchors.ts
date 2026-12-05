@@ -11,6 +11,9 @@ export interface Anchor {
   value?: string;
   basis?: string;
   year?: number;
+  /** 从哪个排盘结果跳到古籍（在原文上问 AI 时一并参考） */
+  fromKind?: string;
+  fromRef?: string;
 }
 
 const TEMPLATES: [RegExp, string[]][] = [
@@ -37,6 +40,7 @@ const TEMPLATES: [RegExp, string[]][] = [
 ];
 
 export function suggestQuestions(a: Anchor): string[] {
+  if (a.kind === 'book') return a.fromKind ? ['这段原文是什么意思？', '这段话放在我的盘里怎么理解？', '各家对这段有什么不同看法？'] : ['这段原文是什么意思？', '其中的术语怎么理解？', '实际推断时怎么用？'];
   for (const [re, qs] of TEMPLATES) if (re.test(a.label)) return qs;
   if (SHENSHA_DESC[a.label]) return [`「${a.label}」在我命盘中的位置意味着什么？`, `「${a.label}」会在哪些年份被引动？`, `如何更好地发挥「${a.label}」的作用？`];
   if ((TEN_GODS as readonly string[]).includes(a.label)) return [`「${a.label}」在我命盘里多吗？代表什么？`, `「${a.label}」对我的事业和人际有什么影响？`, `大运流年遇到「${a.label}」时要注意什么？`];
@@ -51,3 +55,5 @@ export const CLICKABLE_TERMS: string[] = [
   '回头生', '回头克', '化进神', '化退神', '生气', '天医', '延年', '伏位', '绝命', '五鬼', '六煞', '祸害', '旺山旺向', '上山下水', '双星到向', '双星到坐',
   '三才', '五格', '人格', '地格', '总格', '纳音', '十二长生', '胎元', '命宫', '身宫',
 ].sort((a, b) => b.length - a.length);
+/** 预编译的术语匹配（长文本里每段都要用，不要每次重新构造） */
+export const CLICKABLE_RE = new RegExp(`(${CLICKABLE_TERMS.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g');

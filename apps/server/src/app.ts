@@ -43,7 +43,7 @@ export function bootstrap() {
   }
 }
 
-function serveStatic(pathname: string, res: http.ServerResponse) {
+function serveStatic(pathname: string, req: http.IncomingMessage, res: http.ServerResponse) {
   if (!fs.existsSync(config.webDist)) {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('API 已启动。网页端尚未构建：请运行 npm run build:web');
@@ -53,7 +53,12 @@ function serveStatic(pathname: string, res: http.ServerResponse) {
   if (!file.startsWith(config.webDist)) { res.writeHead(403); res.end(); return; }
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(config.webDist, 'index.html');
   const ext = path.extname(file);
-  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600' });
+  // 带哈希的分包文件内容不会变，可长期缓存；入口文件短缓存，保证发布后能及时更新
+  const immutable = /[\\/]chunks[\\/]/.test(file);
+  const headers: Record<string, string> = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' ? 'no-cache' : immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600', Vary: 'Accept-Encoding' };
+  const gz = file + '.gz';
+  if (/\bgzip\b/.test(String(req.headers['accept-encoding'] || '')) && fs.existsSync(gz)) { headers['Content-Encoding'] = 'gzip'; file = gz; }
+  res.writeHead(200, headers);
   fs.createReadStream(file).pipe(res);
 }
 
@@ -71,7 +76,7 @@ export function createApp() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
-    if (!url.pathname.startsWith('/api/')) { serveStatic(url.pathname, res); return; }
+    if (!url.pathname.startsWith('/api/')) { serveStatic(url.pathname, req, res); return; }
     const m = router.match(req.method || 'GET', url.pathname);
     if (!m) { sendJson(res, 404, { error: '接口不存在' }); return; }
     const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
@@ -82,7 +87,7 @@ export function createApp() {
       if (m.route.auth === 'admin' && user?.role !== 'admin') throw new HttpError(403, '需要管理员权限', 'forbidden');
       const langH = String(req.headers['x-lang'] || url.searchParams.get('lang') || user?.lang || 'zh-Hans');
       const lang = ['zh-Hans', 'zh-Hant', 'en'].includes(langH) ? langH : 'zh-Hans';
-      const body = ['POST', 'PUT', 'DELETE'].includes(req.method || '') ? await readBody(req) : {};
+      const body = !m.route.raw && ['POST', 'PUT', 'DELETE'].includes(req.method || '') ? await readBody(req) : {};
       const ctx: Ctx = { req, res, url, params: m.params, body, user, ip, lang };
       const out = await m.route.handler(ctx);
       if (out === STREAMED) return;

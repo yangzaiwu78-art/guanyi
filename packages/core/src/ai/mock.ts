@@ -45,6 +45,7 @@ function build(task: string, c: any, question: string): string {
     case 'reading.bazi': return bazi(c);
     case 'reading.liunian': return liunianText(c);
     case 'reading.career': case 'reading.health': case 'reading.love': return topic(task.split('.')[1], c);
+    case 'reading.wealth': return wealthText(c);
     case 'reading.ziwei': return ziwei(c);
     case 'reading.liuyao': return liuyao(c);
     case 'reading.meihua': return meihua(c);
@@ -56,6 +57,7 @@ function build(task: string, c: any, question: string): string {
     case 'reading.xiangxue': return xiangxue(c);
     case 'reading.daily': return daily(c);
     case 'chat.followup': return followup(c, question);
+    case 'chat.book': return bookFollowup(c, question);
     default: return `## 解读\n\n${question ? `关于「${question}」：` : ''}已收到你的问题。当前为离线模板模式，配置大模型后可获得完整解读。`;
   }
 }
@@ -121,9 +123,30 @@ function liuqinText(an: any, key: string) {
   const q = (an.liuqin || []).find((x: any) => x.key === key);
   return q ? `**${q.title}**（${q.star}，${q.palace}）：${q.text}` : '';
 }
+function wealthText(c: any) {
+  const w = c.wealth || {};
+  return `## 财运概要
+${w.summary || ''}
+
+${(w.items || []).map((i: any) => `## ${i.title}\n${i.text}\n\n> 依据：${i.basis}`).join('\n\n')}
+
+## 大运财运
+${(w.dayun || []).map((d: any) => `- ${d.name}（${d.ages}，${d.years}）：财运 ${d.wealth} 分，${d.phase}`).join('\n')}
+
+## 未来十年
+${(w.years || []).map((y: any) => `- ${y.year}年（${y.ganzhi}）：财运 ${y.wealth} 分${y.tags?.length ? '，' + y.tags.join('、') : ''}`).join('\n')}
+
+## 建议
+- 财运好的年份（${(w.best || []).map((y: any) => y.year).join('、')}）适合开源：争取加薪、拓展业务、把握合作机会；
+- 需谨慎的年份（${(w.worst || []).map((y: any) => y.year).join('、')}）以守为主：控制负债，大额投资与担保先缓一缓；
+- 长期：固定比例储蓄或定投「补财库」，重要支出提前规划。不构成任何投资建议。
+
+> 依据：《子平真诠·论财》《滴天髓·何知章》《三命通会》。（离线模板解读）`;
+}
+
 function topic(kind: string, c: any) {
   const an = c.analysis || {};
-  const title = { career: '事业与财运', health: '健康与养生', love: '婚恋与感情' }[kind] || '专题';
+  const title = { career: '事业', health: '健康与养生', love: '婚恋与感情' }[kind] || '专题';
   const key = { career: 'career', health: 'health', love: 'love' }[kind] as string;
   const years = (c.nextTenYears || []).map((y: any) => `- ${y.year}年（${y.ganzhi}）：${y[key]}分${y.tags?.length ? '，' + y.tags.join('、') : ''}`).join('\n');
   const body = kind === 'career'
@@ -226,6 +249,15 @@ function daily(c: any) {
 幸运色：${list(d.lucky?.colors)}；吉方位：${d.lucky?.direction || ''}；幸运数字：${list((d.lucky?.numbers || []).map(String))}。
 ${(d.notes || []).map((n: string) => '- ' + n).join('\n')}`;
 }
+function bookFollowup(c: any, q: string) {
+  const b = c.base || {};
+  return `**《${b.book || '原书'}》${b.chapter ? '·' + b.chapter : ''}**
+
+> ${b.passage || c.anchor?.value || ''}
+
+${q ? `你问：「${q}」。` : ''}离线模板无法逐字翻译和讲解古籍原文。你可以先对照上下文${b.before ? '（前一段：' + String(b.before).slice(0, 40) + '…）' : ''}理解大意；在「我的 → 模型设置」填写大模型的 API Key 后，这里会给出白话翻译、术语解释，并结合你的排盘说明这段话的意思。`;
+}
+
 function followup(c: any, q: string) {
   const a = c.anchor || {};
   if (a.itemKey === 'free' && (c.base?.insight || c.insight)) {

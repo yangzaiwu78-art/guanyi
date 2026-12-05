@@ -12,7 +12,8 @@ export const BASE_RULES = `你是一位精通《周易》与中国传统命理�
 
 export const DEFAULT_PROMPTS: Record<string, string> = {
   'reading.bazi': '根据八字排盘与分析结果写一份综合命书，分为：命局概要、格局与喜用、性格（参考分析结果 personality.items 中日主本性、十神心性、日支、五行五常等各项及依据，写成连贯的人物画像，并给出扬长避短的建议）、事业、财运、婚姻、健康、六亲与子女（参考 liuqin 各项）、大运概览（参考 dayunScores 的阶段与喜忌）。健康部分参考 health，并注明不构成医疗诊断。喜用神要说明扶抑、调候、通关三法各自的结论与依据。',
-  'reading.career': '根据八字写事业与财运专题报告：适合的行业方向（按喜用五行与十神）、工作方式与角色、财星状况与理财风格、未来十年事业财运节奏（结合大运与流年评分）、具体建议。不提供任何具体投资或买卖建议。',
+  'reading.career': '根据八字写事业专题报告：适合的行业方向（按喜用五行与十神）、工作方式与角色（创业、受雇、技术、管理）、贵人与职场人际、未来十年事业节奏（结合大运与流年评分）、需要规避的事业风险与具体建议。',
+  'reading.wealth': '根据八字与 <context> 中 wealth 的分析写财运专题报告：财星强弱与喜忌、身财平衡（能否任财）、正财偏财与适合的求财方式（薪资、经营、投资、副业、技能生财）、财库与聚财能力、破财风险（比劫夺财、财多身弱等）、各步大运与未来十年财运较好与需谨慎的年份（只用 context 中的数据），以及守财、理财、开源的具体建议。如实说明不利之处。不提供任何具体证券、币种的买卖建议，不承诺收益。',
   'reading.health': '根据八字写健康专题报告：五行偏旺偏弱对应的脏腑与体质倾向（传统中医五行理论）、需要留意的季节与流年、作息饮食运动等养生建议。明确说明仅供传统文化参考，不构成医疗诊断，身体不适请就医。不推断疾病或寿命。',
   'reading.love': '根据八字写婚恋专题报告：感情观与相处模式、配偶星与夫妻宫、理想伴侣特征、桃花与婚期较旺的年份（红鸾天喜、合日支等）、经营建议。如实指出感情中的风险（如日支逢冲、配偶星受克、比劫争合等）并给出经营与规避方法，不做「必定离婚」之类的绝对断言。',
   'reading.ziwei': '根据紫微斗数命盘写解读：命宫主星与格局、身宫、十二宫中重点宫位（夫妻、财帛、官禄、迁移、福德、疾厄）、生年四化的影响、当前大限与流年命宫的提示、建议。星曜位置只能使用 <context> 中的数据。依据《紫微斗数全书》。',
@@ -27,6 +28,7 @@ export const DEFAULT_PROMPTS: Record<string, string> = {
   'reading.xiangxue': '根据用户确认过的手相/面相特征逐项解读性格、事业、感情倾向，可与八字结论对照。如实客观，优点与需注意之处都要说，并给出改善建议；不评价外貌美丑，不作健康诊断。',
   'reading.daily': '根据当日干支与命局写一段简短的今日运势（150 字以内）：整体、宜做的事、留意的事、幸运色与方位。',
   'chat.followup': '用户正在针对排盘结果中的某一项追问（见 <context> 中 anchor）。直接回答问题，说明推导过程与依据，必要时联系整张盘；回答控制在 500 字以内，可以在末尾给 1–2 个可以继续深挖的方向。被问到不好的结果时如实说明，不回避；被问到如何规避或改善时，给出分步骤、可执行的方案（含时间窗口与注意事项）。',
+  'chat.book': '用户在阅读古籍原文（见 <context> 中 book / chapter / passage，before、after 为上下文）并提问。先用白话准确翻译这段原文，再解释其中的术语和义理，说明它在实际推断中怎么用；如果 <context> 里有 related（用户从自己的排盘结果跳转过来），再结合那张盘说明这段话对他意味着什么。原文若有不同版本或诸家理解不一，如实说明，不要编造原文没有的话。回答控制在 600 字以内。',
   'util.translate': '把用户消息中 JSON 数组里的每一段中文命理文字翻译成自然、通顺的英文，保持原意，不增删内容、不加评论。专有术语首次出现时用英文意译并在括号里保留中文与拼音，如 Day Master (日主 rì zhǔ)、Use God (用神)；干支、卦名、星名、山名可保留中文加拼音。只输出与输入等长的 JSON 字符串数组，不要输出其他文字。',
   'vision.palm': '识别图片中手掌的特征，只输出 JSON，不要输出其他文字。格式：{"features":{"handShape":"metal|wood|water|fire|earth","lifeLine":"long_deep|short|shallow|broken","headLine":"straight|sloping|long|fork","heartLine":"to_index|between|to_middle|chained","fateLine":"clear|faint|none","marriageLine":"one_clear|multiple|faint","sunLine":"clear|none"},"confidence":0到1,"notes":"拍摄质量说明"}。看不清的特征省略。图片不是手掌时返回 {"features":{},"confidence":0,"notes":"未识别到手掌"}。',
   'vision.face': '识别图片中人脸的面相特征，只输出 JSON。格式：{"features":{"faceShape":"round|square|long|oval|triangle|wide_jaw","santing":"balanced|upper|middle|lower","forehead":"broad|narrow","eyebrows":"long_smooth|thick|thin|wide_gap","eyes":"bright|long|round","nose":"straight_high|full_tip|small","mouth":"upturned|full|thin","ears":"thick_lobe|close|high","chin":"round_full|pointed|square"},"confidence":0到1,"notes":""}。不识别身份，不评价颜值；若疑似未成年人，返回 {"features":{},"confidence":0,"notes":"minor"}。',

@@ -13,6 +13,9 @@ import { PROVIDER_PRESETS, listModels, streamChat, type ChatImage, type ChatMess
 import { composeSystem } from '../ai/prompts';
 import { TIERS, tierOf } from '../ai/tiers';
 import { classifyInput, defaultKnowledge, retrieveFrom, type KnowledgeRow } from '../ai/safety';
+import { Library, validateBookFile, type BookStore } from '../books/library';
+import { bookIdOf, makeBook } from '../books/parse';
+import { bookChatContext } from '../books/chat';
 
 /** 与 AsyncStorage / SecureStore 兼容的键值存储 */
 export interface KV { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> }
@@ -24,6 +27,8 @@ export interface LocalOptions {
   secure?: KV;
   region?: 'global' | 'cn';
   getLang: () => Lang;
+  /** 书房：App 内置的书 + 本机导入的书 */
+  books?: BookStore;
 }
 
 interface Profile { id: string; name: string; relation: string; gender: 'male' | 'female'; birth: Omit<BirthInput, 'gender'>; createdAt: number }
@@ -66,12 +71,22 @@ export function createLocalBackend(o: LocalOptions) {
   let loaded: Promise<void> | null = null;
   const assets = new Map<string, { purpose: string; mime: string; data: string }>(); // 图片只在内存里，识别后即删
   let knowledge: KnowledgeRow[] | null = null;
+  const library = new Library(o.books || { listPacks: async () => [], loadChapters: async () => { throw new AppError(404, '这本书还没有导入全文'); } }, { maxCached: 3 });
   const load = () => (loaded ??= (async () => {
     try { const s = await o.storage.getItem(DATA_KEY); if (s) db = { ...empty(), ...JSON.parse(s) }; } catch { db = empty(); }
     try { const m = await secure.getItem(MODEL_KEY); if (m) model = JSON.parse(m); } catch { model = null; }
   })());
+  // 写入合并：连续的修改 250ms 内只写一次（整份数据序列化较大，避免每次操作都写盘造成卡顿）
   let saving: Promise<void> = Promise.resolve();
-  const persist = () => { saving = saving.then(() => o.storage.setItem(DATA_KEY, JSON.stringify(db))).catch(() => undefined); return saving; };
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let waiters: (() => void)[] = [];
+  const writeNow = () => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    const done = waiters; waiters = [];
+    saving = saving.then(() => o.storage.setItem(DATA_KEY, JSON.stringify(db))).catch(() => undefined).then(() => done.forEach((f) => f()));
+    return saving;
+  };
+  const persist = () => new Promise<void>((resolve) => { waiters.push(resolve); if (!timer) timer = setTimeout(writeNow, 250); });
   const saveModel = async () => { if (model) await secure.setItem(MODEL_KEY, JSON.stringify(model)); else await secure.removeItem(MODEL_KEY); };
 
   const presets = () => PROVIDER_PRESETS.filter((p) => p.key !== 'mock' && (o.region !== 'cn' || p.cnAllowed));
@@ -179,6 +194,28 @@ export function createLocalBackend(o: LocalOptions) {
   on('POST', '/api/zeri', (b) => zeriReq(dal, b));
   on('GET', '/api/xuetang/hexagrams', () => ALL_HEXAGRAMS().map((h) => ({ number: h.number, name: h.name, fullName: h.fullName, lines: h.lines, judgment: h.judgment, upper: TRIGRAMS[h.upper].name, lower: TRIGRAMS[h.lower].name, palace: TRIGRAMS[h.palace].name + '宫', palaceOrder: h.palaceOrder, shi: h.shi, ying: h.ying })));
   on('GET', '/api/xuetang/trigrams', () => TRIGRAMS);
+
+  // 书房
+  on('GET', '/api/books', async () => (await library.list()).map((b) => ({ ...b, hasPdf: false })));
+  on('GET', '/api/books/lookup', (_b, _p, q) => library.lookup({ terms: (q.get('terms') || '').split(',').map((x) => x.trim()).filter(Boolean), text: (q.get('text') || '').slice(0, 2000), kind: q.get('kind') || undefined, limit: Math.min(20, Number(q.get('limit')) || 8) }));
+  on('GET', '/api/books/search', (_b, _p, q) => { const s = (q.get('q') || '').trim().slice(0, 40); if (!s) throw new AppError(400, '请输入要搜索的字词'); return library.search(s, { bookId: q.get('book') || undefined, limit: 60 }); });
+  on('POST', '/api/books/refs', (b) => library.refs((Array.isArray(b.items) ? b.items : []).map((x: unknown) => String(x || '')), b.kind ? String(b.kind) : undefined, Math.min(3, Number(b.per) || 2)));
+  on('GET', '/api/books/:id', async (_b, p) => { const m = await library.meta(p.id); return { ...m, meta: { ...m.meta, hasPdf: false } }; });
+  on('GET', '/api/books/:id/chapters/:n', async (_b, p) => { const c = await library.chapter(p.id, Number(p.n)); return { ...c, meta: { ...c.meta, hasPdf: false } }; });
+  /** 本机导入：TXT 全文（带书名）或书房导出的书文件 */
+  on('POST', '/api/books/import', async (b) => {
+    let book;
+    if (b.book) book = validateBookFile(typeof b.book === 'string' ? JSON.parse(b.book) : b.book);
+    else {
+      const title = need(String(b.title || '').trim(), '请填写书名').slice(0, 40);
+      const text = need(String(b.text || ''), '文件是空的');
+      if (text.length > 6_000_000) throw new AppError(413, '文本太大（超过 600 万字），请拆成几册导入');
+      book = makeBook({ id: bookIdOf(title), title, author: String(b.author || ''), dynasty: String(b.dynasty || ''), category: String(b.category || '易学'), modules: Array.isArray(b.modules) ? b.modules : [], summary: String(b.summary || ''), edition: '本机导入' }, { text });
+    }
+    await library.save(book);
+    return { id: book.meta.id, chapters: book.meta.chapters, chars: book.meta.chars };
+  });
+  on('DELETE', '/api/books/:id', async (_b, p) => { await library.remove(p.id); return { ok: true }; });
 
   // 记录
   on('GET', '/api/records', (_b, _p, q) => { const k = q.get('kind'); return db.records.filter((r) => !k || r.kind === k).slice(0, 200).map((r) => ({ id: r.id, kind: r.kind, title: r.title, profileId: r.profileId ?? null, feedback: r.feedback ?? null, createdAt: r.createdAt })); });
@@ -340,8 +377,9 @@ export function createLocalBackend(o: LocalOptions) {
           return;
         }
         const history = db.messages.filter((m) => m.conversationId === c.id).slice(-12);
+        const isBook = c.anchor.kind === 'book';
         const r = await runAI({
-          task: 'chat.followup', context: { anchor: c.anchor, base: chatBaseContext(dal, c.anchor) },
+          task: isBook ? 'chat.book' : 'chat.followup', context: { anchor: c.anchor, base: isBook ? await bookChatContext(library, dal, c.anchor) : chatBaseContext(dal, c.anchor) },
           terms: [c.anchor.label, ...(String(c.anchor.value || '').match(/[一-鿿]{2,4}/g) || [])],
           messages: history.map((h) => ({ role: h.role, content: h.content })), signal: ac.signal, onDelta: (t) => onEvent({ type: 'delta', text: t }),
         });
@@ -372,7 +410,7 @@ export function createLocalBackend(o: LocalOptions) {
     register: async () => { throw new AppError(400, '本机模式无需注册'); },
     logout: async () => undefined,
     /** 导出全部本机数据（备份或迁移到服务器用，不含 API Key） */
-    exportData: async () => { await load(); await saving; return JSON.stringify({ format: 'guanyi-local', version: 1, exportedAt: Date.now(), data: db }); },
+    exportData: async () => { await load(); await (timer ? writeNow() : saving); return JSON.stringify({ format: 'guanyi-local', version: 1, exportedAt: Date.now(), data: db }); },
     /** 从导出文件恢复（覆盖当前本机数据） */
     importData: async (json: string) => {
       await load();
@@ -382,8 +420,8 @@ export function createLocalBackend(o: LocalOptions) {
       await persist();
       return { profiles: db.profiles.length, records: db.records.length };
     },
-    /** 测试用：等待写入完成 */
-    flush: () => saving,
+    /** 立即写入（App 切到后台时调用；测试也用它） */
+    flush: () => (timer ? writeNow() : saving),
   };
 }
 export type LocalBackend = ReturnType<typeof createLocalBackend>;

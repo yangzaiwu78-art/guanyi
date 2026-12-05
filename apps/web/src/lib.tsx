@@ -1,9 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { SHICHEN_OPTIONS } from '@yijing/engine';
-import { CLICKABLE_TERMS, buildIcs, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type StreamEvent, type T } from '@yijing/client';
+import { BookPanel } from './books';
+import { CLICKABLE_RE, PLACES, TIMEZONE_OPTIONS, findPlace, searchPlaces, buildIcs, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type StreamEvent, type T } from '@yijing/client';
 
 /** 以档案为对象的解读类型（其余以记录为对象） */
-export const PROFILE_KINDS = ['bazi', 'liunian', 'daily', 'career', 'health', 'love', 'ziwei'];
+export const PROFILE_KINDS = ['bazi', 'liunian', 'daily', 'career', 'wealth', 'health', 'love', 'ziwei'];
 
 // ---------- 客户端与全局状态 ----------
 const ls = {
@@ -123,7 +124,7 @@ function inline(text: string, onTerm?: (t: string) => void): React.ReactNode[] {
   let last = 0, m: RegExpExecArray | null, i = 0;
   const pushText = (s: string) => {
     if (!onTerm || !s) { parts.push(s); return; }
-    const termRe = new RegExp(`(${CLICKABLE_TERMS.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g');
+    const termRe = new RegExp(CLICKABLE_RE.source, 'g'); // 复用预编译的模式，只新建游标
     let l = 0, mm: RegExpExecArray | null;
     const seen = new Set<string>();
     while ((mm = termRe.exec(s))) {
@@ -270,6 +271,8 @@ function ChatDrawer({ anchor, onClose, onAsk }: { anchor: Anchor; onClose: () =>
           <button className="quiet" onClick={onClose} aria-label={t('关闭')}>✕</button>
         </header>
         <div className="msgs">
+          {anchor.kind === 'book' ? <p className="small muted">{t('AI 会先把这段原文翻成白话，再讲术语和用法；从排盘结果跳来时，还会结合那张盘来说。')}</p>
+            : <BookPanel kind={anchor.kind} text={[anchor.label, anchor.value, anchor.basis].filter(Boolean).join('。')} terms={anchor.itemKey?.startsWith('term:') ? [anchor.label] : undefined} from={{ kind: anchor.kind, ref: anchor.refId }} />}
           {!msgs.length && (
             <div className="suggest">
               <p className="muted small">{t('可以直接选一个问题，或在下方输入你想问的：')}</p>
@@ -329,8 +332,8 @@ export function ProfileForm({ initial, onSaved, onCancel }: { initial?: any; onS
   const [busy, setBusy] = useState(false);
   const set = (k: string, v: any) => setF((x) => ({ ...x, [k]: v }));
   const pickCity = (name: string) => {
-    const c = CITIES.find((x) => x[0] === name);
-    setF((x) => ({ ...x, city: name, ...(c ? { longitude: c[1], timezone: c[2] } : {}) }));
+    const c = findPlace(name);
+    setF((x) => ({ ...x, city: name, ...(c ? { longitude: c.lon, timezone: c.tz } : {}) }));
   };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setErr('');
@@ -390,10 +393,11 @@ export function ProfileForm({ initial, onSaved, onCancel }: { initial?: any; onS
         {f.timeMode !== 'exact' && <p className="small muted" style={{ flexBasis: '100%', margin: 0 }}>{f.timeMode === 'shichen' ? t('只记得大概时间时选时段：按所选时辰排时柱，不做真太阳时换算。') : t('时辰不详时只排年、月、日三柱，紫微斗数需要时辰。')}</p>}
       </div>
       <div className="row" style={{ marginTop: '.75rem' }}>
-        <label className="field">{t('出生地')}<input list="cities" value={f.city} onChange={(e) => pickCity(e.target.value)} placeholder={t('选择或输入城市')} /></label>
-        <datalist id="cities">{CITIES.map((c) => <option key={c[0]} value={c[0]} />)}</datalist>
-        <label className="field">{t('时区')}<select value={f.timezone} onChange={(e) => set('timezone', e.target.value)}>{TIMEZONES.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</select></label>
+        <label className="field">{t('出生地')}<input list="cities" value={f.city} onChange={(e) => pickCity(e.target.value)} placeholder={t('输入城市或地名')} maxLength={60} /></label>
+        <datalist id="cities">{(f.city ? searchPlaces(f.city, 12) : PLACES.slice(0, 40)).map((c) => <option key={c.name} value={c.name}>{c.en || ''}</option>)}</datalist>
+        <label className="field">{t('时区')}<select value={f.timezone} onChange={(e) => set('timezone', e.target.value)}>{(TIMEZONE_OPTIONS.some(([v]) => v === f.timezone) ? TIMEZONE_OPTIONS : [[f.timezone, f.timezone] as [string, string], ...TIMEZONE_OPTIONS]).map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}</select></label>
         <label className="field">{t('经度（真太阳时）')}<input type="number" step="0.01" min={-180} max={180} value={f.longitude} onChange={(e) => set('longitude', e.target.value)} placeholder={t('东经为正')} style={{ width: 130 }} /></label>
+        <p className="small muted" style={{ flexBasis: '100%', margin: 0 }}>{t('经度用于真太阳时校正（每差 1° 约差 4 分钟）。列表里没有的地方，直接输入地名并填写经度即可；不填经度则按时区标准时间排盘。')}</p>
         <label className="field">{t('子时规则')}<select value={f.ziRule} onChange={(e) => set('ziRule', e.target.value)}><option value="next_day">{t('23 点换日')}</option><option value="split">{t('区分早晚子时')}</option></select></label>
       </div>
       {f.relation !== '本人' && <label className="check" style={{ marginTop: '.75rem' }}><input type="checkbox" checked={f.consent} onChange={(e) => set('consent', e.target.checked)} />{t('我已获得对方同意保存其出生信息')}</label>}

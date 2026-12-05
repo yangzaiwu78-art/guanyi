@@ -371,3 +371,31 @@ tr.sel td { background: color-mix(in srgb, var(--shiqing) 8%, transparent); }
   #root { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
   .drawer { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 }
+
+/* ---------- 典籍书房 ---------- */
+.book-refs { display: inline; margin-left: .4rem; }
+.book-ref { font-family: var(--serif); font-size: .8125rem; color: var(--shiqing); text-decoration: none; border-bottom: 1px dotted currentColor; margin-right: .5rem; white-space: nowrap; }
+.book-ref::before { content: "典"; display: inline-block; font-size: .6875rem; line-height: 1; padding: .1rem .2rem; margin-right: .2rem; border: 1px solid currentColor; border-radius: 2px; vertical-align: .1em; }
+.book-panel { margin: 0 0 1rem; border: 1px solid var(--line); border-radius: var(--r); padding: .5rem .75rem; background: var(--yuebai); }
+.book-panel summary { cursor: pointer; font-family: var(--serif); }
+.book-panel ul, .hit-list { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: .6rem; }
+.book-snippet { color: var(--dai-soft); font-family: var(--serif); }
+.book-search { display: flex; gap: .5rem; margin-bottom: 1rem; }
+.book-search input { flex: 1; min-width: 0; }
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem; }
+.spine { display: grid; gap: .25rem; padding: .9rem .9rem .75rem; background: var(--xuan); border: 1px solid var(--line); border-left: 4px solid var(--shiqing); border-radius: 2px var(--r) var(--r) 2px; text-decoration: none; color: var(--dai); }
+.spine:hover { border-color: var(--shiqing); }
+.spine.pending { border-left-color: var(--line); color: var(--dai-soft); }
+.spine-title { font-family: var(--serif); font-size: 1.0625rem; font-weight: 600; }
+.spine-meta, .spine-state { font-size: .75rem; color: var(--dai-soft); }
+.toc { columns: 2 16rem; column-gap: 2rem; padding-left: 1.5rem; }
+.toc li { break-inside: avoid; margin: .15rem 0; }
+.reader { max-width: 40em; font-family: var(--serif); font-size: 1.0625rem; line-height: 2; }
+.reader p { position: relative; margin: 0 0 1em; padding: .1rem .5rem; border-left: 2px solid transparent; }
+.reader p.hit { border-left-color: var(--zhusha); background: color-mix(in srgb, var(--tenghuang) 10%, transparent); }
+.reader mark { background: color-mix(in srgb, var(--tenghuang) 35%, transparent); color: inherit; padding: 0 .1em; }
+.para-tools { display: inline-flex; gap: .35rem; align-items: center; margin-left: .35rem; opacity: .55; }
+.reader p:hover .para-tools, .reader p.hit .para-tools, .para-tools:focus-within { opacity: 1; }
+.para-tools .pg { font-family: var(--sans); font-size: .75rem; text-decoration: none; white-space: nowrap; }
+.reader-nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: .5rem 0 1rem; }
+@media (hover: none) { .para-tools { opacity: 1; } }

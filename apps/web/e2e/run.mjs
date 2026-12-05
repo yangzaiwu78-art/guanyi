@@ -405,6 +405,36 @@ await step('后台：品牌与模型供应商', async () => {
   await shot(page, '08-admin');
 });
 
+await step('典籍书房：结果跳原文、阅读、搜索、原文问 AI', async () => {
+  // 八字结果里的「典」书签 → 阅读页高亮段落
+  await page.goto(BASE + '/#/bazi');
+  await page.waitForSelector('.insight');
+  await page.waitForSelector('.insight .book-ref', { timeout: 15000 });
+  await shot(page, 'books-insight-refs');
+  await page.click('.insight .book-ref >> nth=0');
+  await page.waitForSelector('.reader p.hit');
+  await shot(page, 'books-reader-hit');
+  // 段落上问 AI
+  await page.click('.reader p.hit .ask');
+  await page.waitForSelector('.drawer');
+  await page.click('.drawer .suggest button >> nth=0');
+  await page.waitForFunction(() => document.querySelectorAll('.drawer .msg.assistant .reading p').length > 0, null, { timeout: 15000 });
+  await shot(page, 'books-ask');
+  await page.keyboard.press('Escape');
+  // 书房、搜索、目录
+  await page.goto(BASE + '/#/books');
+  await page.waitForSelector('.spine');
+  await page.fill('.book-search input', '天乙贵人');
+  await page.click('.book-search button');
+  await page.waitForSelector('.hit-list li');
+  await shot(page, 'books-shelf-search');
+  await page.click('.spine >> text=周易');
+  await page.waitForSelector('.toc li');
+  // 六爻结果 → 《周易》本卦原文
+  await page.goto(BASE + '/#/books/zhouyi/1?p=1&t=' + encodeURIComponent('潜龙'));
+  await page.waitForSelector('.reader p.hit mark');
+});
+
 await step('繁体与英文', async () => {
   await page.goto(BASE + '/#/me');
   await page.click('button:has-text("繁體中文")');

@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
-import { ErrorText, Page, Spinner, api, fileToDataUrl, useApp, useLoad } from '../lib';
+import React, { useEffect, useState } from 'react';
+import { ErrorText, Page, Spinner, api, fileToDataUrl, useApp, useLoad, useRoute } from '../lib';
 
-const TABS = ['模型供应商', '任务分配', '提示词', '品牌', '设置', '数据统计', '知识库', '字库', '用户', '安全日志'] as const;
+const TABS = ['模型供应商', '任务分配', '提示词', '品牌', '设置', '数据统计', '知识库', '字库', '典籍', '用户', '安全日志'] as const;
 
 export function AdminPage() {
   const { t, user } = useApp();
-  const [tab, setTab] = useState<(typeof TABS)[number]>('模型供应商');
+  const { query } = useRoute();
+  const [tab, setTab] = useState<(typeof TABS)[number]>(query.get('tab') === 'books' ? '典籍' : '模型供应商');
   if (!user) return <Page title="后台"><Spinner /></Page>;
   if (user.role !== 'admin') return <Page title="后台"><p>{t('需要管理员权限。第一个注册的正式账号自动成为管理员。')}</p></Page>;
   return (
@@ -21,6 +22,7 @@ export function AdminPage() {
       {tab === '数据统计' && <Stats />}
       {tab === '知识库' && <Knowledge />}
       {tab === '字库' && <CharDict />}
+      {tab === '典籍' && <BooksAdmin />}
       {tab === '用户' && <Users />}
       {tab === '安全日志' && <Moderation />}
     </Page>
@@ -367,5 +369,71 @@ function CharDict() {
       {res && <p className="notice small">{t('新增 {a} 字，覆盖 {u} 字，字库共 {n} 字。', { a: res.added, u: res.updated, n: res.total })}{res.errors.length > 0 && <><br />{res.errors.join('；')}</>}</p>}
       <p className="small muted">{t('五行与康熙笔画请以权威字典为准；导入的字会参与宝宝起名、公司起名与姓名测评。清空文本并保存即恢复内置字库。')}</p>
     </section>
+  );
+}
+
+/** 典籍导入：上传 PDF（扫描版自动 OCR）、TXT，或书房导出的书 */
+function BooksAdmin() {
+  const { t } = useApp();
+  const books = useLoad(() => api.get<any[]>('/api/books'), []);
+  const [jobs, setJobs] = useState<any[]>([]);
+  const [file, setFile] = useState<File | null>(null);
+  const [f, setF] = useState({ title: '', author: '', dynasty: '', edition: '', ocr: 'auto', vertical: true });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const loadJobs = () => api.get<any[]>('/api/admin/books/jobs').then(setJobs).catch(() => {});
+  useEffect(() => {
+    loadJobs();
+    const h = setInterval(() => { loadJobs(); }, 3000);
+    return () => clearInterval(h);
+  }, []);
+  useEffect(() => { if (jobs.some((j) => j.status === 'done')) books.reload(); /* eslint-disable-next-line */ }, [jobs.filter((j) => j.status === 'done').length]);
+  const upload = async () => {
+    if (!file) { setErr(t('请选择文件')); return; }
+    setErr(''); setBusy(true);
+    try {
+      const qs = new URLSearchParams({ filename: file.name, title: f.title || file.name.replace(/\.[^.]+$/, ''), author: f.author, dynasty: f.dynasty, edition: f.edition, ocr: f.ocr, vertical: f.vertical ? '1' : '0' });
+      const token = localStorage.getItem('token');
+      const res = await fetch(`/api/admin/books/upload?${qs}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: file });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || res.statusText);
+      setFile(null); loadJobs();
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  const del = async (id: string, title: string) => { if (!confirm(t('删除《{x}》的全文？书目会保留，可以重新导入。', { x: title }))) return; try { await api.del(`/api/admin/books/${id}`); books.reload(); } catch (e) { alert((e as Error).message); } };
+  return (
+    <>
+      <section className="panel">
+        <h2 style={{ marginTop: 0 }}>{t('导入古籍')}</h2>
+        <p className="small muted">{t('支持带文字的 PDF、扫描版 PDF（自动 OCR，需服务器安装 tesseract 中文语言包）、TXT（UTF-8、GBK、Big5 自动识别）。TXT 里以「## 」开头的行会作为篇章标题。书名与书目一致时，作者、朝代、适用模块自动补全。')}</p>
+        <div className="grid2">
+          <label>{t('文件')}<input type="file" accept=".pdf,.txt,.md,.json" onChange={(e) => setFile(e.target.files?.[0] || null)} /></label>
+          <label>{t('书名')}<input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={t('如：地理五诀')} /></label>
+          <label>{t('作者')}<input value={f.author} onChange={(e) => setF({ ...f, author: e.target.value })} /></label>
+          <label>{t('朝代')}<input value={f.dynasty} onChange={(e) => setF({ ...f, dynasty: e.target.value })} /></label>
+          <label>{t('底本说明')}<input value={f.edition} onChange={(e) => setF({ ...f, edition: e.target.value })} placeholder={t('如：清光绪刻本')} /></label>
+          <label>{t('OCR')}<select value={f.ocr} onChange={(e) => setF({ ...f, ocr: e.target.value })}><option value="auto">{t('自动（只识别没有文字层的页）')}</option><option value="force">{t('全部重新识别')}</option><option value="off">{t('不识别')}</option></select></label>
+        </div>
+        <label className="row small" style={{ marginTop: '.5rem' }}><input type="checkbox" checked={f.vertical} onChange={(e) => setF({ ...f, vertical: e.target.checked })} />{t('竖排古籍（从右到左逐列识别）')}</label>
+        <div className="row" style={{ marginTop: '.75rem' }}><button className="primary" onClick={upload} disabled={busy}>{busy ? t('上传中…') : t('上传并导入')}</button></div>
+        <ErrorText msg={err} />
+      </section>
+      {jobs.length > 0 && (
+        <section className="panel">
+          <h2 style={{ marginTop: 0 }}>{t('导入任务')}</h2>
+          <ul className="small">{jobs.map((j) => <li key={j.id}>《{j.title}》 {t({ queued: '排队中', running: '处理中', done: '完成', error: '失败' }[j.status as string] || j.status)}{j.progress && j.status === 'running' ? ` · ${j.progress.stage} ${j.progress.done}/${j.progress.total}` : ''}{j.message ? ` · ${j.message}` : ''}</li>)}</ul>
+        </section>
+      )}
+      <section className="panel">
+        <h2 style={{ marginTop: 0 }}>{t('书目')}</h2>
+        {!books.data ? <Spinner /> : (
+          <table className="small"><tbody>{books.data.map((b) => (
+            <tr key={b.id}><td>《{b.title}》</td><td>{b.status === 'full' ? `${b.chapters} ${t('章')} · ${Math.round((b.chars || 0) / 1000)} ${t('千字')}${b.ocr ? ' · OCR' : ''}` : t('待导入')}</td>
+              <td>{b.status === 'full' && !b.builtin && <button className="quiet" onClick={() => del(b.id, b.title)}>{t('删除全文')}</button>}</td></tr>
+          ))}</tbody></table>
+        )}
+      </section>
+    </>
   );
 }

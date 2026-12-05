@@ -31,7 +31,7 @@ export function BaziPage() {
 
 const ROWS = ['十神', '天干', '地支', '藏干', '纳音', '星运', '自坐', '神煞'];
 
-const TOPICS: [string, string][] = [['career', '事业财运'], ['health', '健康养生'], ['love', '婚恋感情']];
+const TOPICS: [string, string][] = [['career', '事业'], ['wealth', '财运'], ['love', '婚恋感情'], ['health', '健康养生']];
 function Topics({ id }: { id: string }) {
   const { t } = useApp();
   const [k, setK] = useState('career');
@@ -40,6 +40,7 @@ function Topics({ id }: { id: string }) {
       <h2>{t('专题报告')}</h2>
       <div className="seg" role="group" style={{ marginBottom: '.75rem' }}>{TOPICS.map(([v, l]) => <button key={v} aria-pressed={k === v} onClick={() => setK(v)}>{t(l)}</button>)}</div>
       <Reading kind={k} refId={id} label={`${TOPICS.find((x) => x[0] === k)![1]}专题`} />
+      {k === 'wealth' && <p className="small muted">{t('财运专题依传统命理推断财星强弱、求财方式与年份节奏，不构成任何投资建议。')}</p>}
       {k === 'health' && <p className="small muted">{t('健康专题基于传统五行理论，仅供参考，不构成医疗诊断，身体不适请就医。')}</p>}
     </>
   );

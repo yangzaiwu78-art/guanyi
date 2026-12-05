@@ -1,17 +1,21 @@
 // 移动端核心：主题、API 客户端、全局状态、通用组件（与网页端共用引擎与客户端包）
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme,
+  ActivityIndicator, AppState as RNAppState, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme,
   type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as Localization from 'expo-localization';
 import Constants from 'expo-constants';
 import Svg, { Rect, Text as SvgText } from 'react-native-svg';
+import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Asset } from 'expo-asset';
+import { createNavigationContainerRef } from '@react-navigation/native';
+import { BUNDLED_BOOKS } from './books.generated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { createLocalBackend, setHttpTransport, xhrTransport } from '@yijing/core';
-import { CLICKABLE_TERMS, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type T } from '@yijing/client';
+import { createLocalBackend, setHttpTransport, xhrTransport, type BookStore, type KV } from '@yijing/core';
+import { CLICKABLE_RE, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type T } from '@yijing/client';
 
 // ---------- 主题（与网页端同一套新中式色板） ----------
 export const palettes = {
@@ -35,8 +39,67 @@ const secureKV = {
   setItem: (k: string, v: string) => SecureStore.setItemAsync(k.replace(/[^\w.-]/g, '_'), v),
   removeItem: (k: string) => SecureStore.deleteItemAsync(k.replace(/[^\w.-]/g, '_')),
 };
+/**
+ * 本机数据存文件（App 文档目录）：不受 AsyncStorage 在安卓上约 6MB 的总量限制，
+ * 写入时先写临时文件再改名，避免写到一半被杀进程导致数据损坏。
+ */
+const DATA_DIR = (FileSystem.documentDirectory || '') + 'guanyi/';
+const fileName = (k: string) => DATA_DIR + k.replace(/[^\w.-]/g, '_') + '.json';
+let dirReady: Promise<void> | null = null;
+const ensureDir = () => (dirReady ??= FileSystem.makeDirectoryAsync(DATA_DIR, { intermediates: true }).catch(() => undefined));
+const fileKV: KV = {
+  async getItem(k) {
+    await ensureDir();
+    const f = fileName(k);
+    if ((await FileSystem.getInfoAsync(f)).exists) return FileSystem.readAsStringAsync(f);
+    // 早期版本存在 AsyncStorage：读出后搬到文件
+    const old = await AsyncStorage.getItem(k).catch(() => null);
+    if (old) { await fileKV.setItem(k, old); AsyncStorage.removeItem(k).catch(() => undefined); }
+    return old;
+  },
+  async setItem(k, v) { await ensureDir(); const f = fileName(k); await FileSystem.writeAsStringAsync(f + '.tmp', v); await FileSystem.moveAsync({ from: f + '.tmp', to: f }); },
+  async removeItem(k) { await FileSystem.deleteAsync(fileName(k), { idempotent: true }); },
+};
+
+/** 书房：App 内置的书（资源文件，用到时才读）+ 本机导入的书（文档目录） */
+const BOOK_DIR = (FileSystem.documentDirectory || '') + 'books/';
+const readAsset = async (mod: number) => { const a = Asset.fromModule(mod); await a.downloadAsync(); return FileSystem.readAsStringAsync(a.localUri || a.uri); };
+const mobileBooks: BookStore = {
+  async listPacks() {
+    const packs = await Promise.all(BUNDLED_BOOKS.map((b) => readAsset(b.pack).then(JSON.parse).catch(() => null)));
+    const mine: any[] = [];
+    try {
+      for (const f of await FileSystem.readDirectoryAsync(BOOK_DIR)) if (f.endsWith('.pack.json')) mine.push(JSON.parse(await FileSystem.readAsStringAsync(BOOK_DIR + f)));
+    } catch { /* 还没有导入过 */ }
+    return [...packs.filter(Boolean), ...mine];
+  },
+  async loadChapters(id) {
+    const f = BOOK_DIR + id + '.text.json';
+    if ((await FileSystem.getInfoAsync(f)).exists) return JSON.parse(await FileSystem.readAsStringAsync(f));
+    const b = BUNDLED_BOOKS.find((x) => x.id === id);
+    if (!b) throw new Error('正文文件缺失');
+    return JSON.parse(await readAsset(b.text));
+  },
+  async save(book) {
+    if (BUNDLED_BOOKS.some((b) => b.id === book.meta.id)) throw new Error('App 已内置同名的书');
+    await FileSystem.makeDirectoryAsync(BOOK_DIR, { intermediates: true }).catch(() => undefined);
+    const { chapters, ...pack } = book;
+    await FileSystem.writeAsStringAsync(BOOK_DIR + book.meta.id + '.text.json', JSON.stringify(chapters));
+    await FileSystem.writeAsStringAsync(BOOK_DIR + book.meta.id + '.pack.json', JSON.stringify(pack));
+  },
+  async remove(id) {
+    if (BUNDLED_BOOKS.some((b) => b.id === id)) throw new Error('App 内置的书不能删除');
+    await FileSystem.deleteAsync(BOOK_DIR + id + '.text.json', { idempotent: true });
+    await FileSystem.deleteAsync(BOOK_DIR + id + '.pack.json', { idempotent: true });
+  },
+};
+
 if (MODE === 'local') setHttpTransport(xhrTransport); // React Native 的 fetch 不支持流式读取，改用 XHR 逐段接收
-export const localBackend = MODE === 'local' ? createLocalBackend({ storage: AsyncStorage, secure: secureKV, region: extra.region, getLang: () => lang }) : null;
+export const localBackend = MODE === 'local' ? createLocalBackend({ storage: fileKV, secure: secureKV, region: extra.region, getLang: () => lang, books: mobileBooks }) : null;
+// 切到后台或被系统回收前，把还没写盘的修改写进去
+if (localBackend) RNAppState.addEventListener('change', (st) => { if (st !== 'active') localBackend.flush(); });
+/** 导航（追问弹窗在导航容器之外，跳到原文时用它） */
+export const navRef = createNavigationContainerRef<any>();
 export const api: Pick<ReturnType<typeof createClient>, 'request' | 'stream' | 'ensureToken' | 'get' | 'post' | 'put' | 'del' | 'login' | 'register' | 'logout'> = localBackend || createClient({
   baseUrl: extra.apiBase || 'http://localhost:8787',
   getToken: () => token,
@@ -222,7 +285,7 @@ export function Hexagram({ lines, moving = [], size = 90 }: { lines: number[]; m
 export function Markdown({ text, onTerm, sectionAsk }: { text: string; onTerm?: (t: string) => void; sectionAsk?: (title: string, body: string) => Anchor }) {
   const { c } = useApp();
   const lines = text.split('\n');
-  const termRe = useMemo(() => new RegExp(`(${CLICKABLE_TERMS.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g'), []);
+  const termRe = useMemo(() => new RegExp(CLICKABLE_RE.source, 'g'), []);
   const inline = (s: string, key: string) => {
     const parts = s.split(/(\*\*[^*]+\*\*)/g);
     return parts.map((p, i) => {
@@ -262,7 +325,7 @@ export function Reading({ kind, refId, extra, label }: { kind: string; refId: st
   useEffect(() => { setText(''); setState('idle'); return () => ab.current.abort?.(); }, [kind, refId, lang, JSON.stringify(extra)]);
   const run = async (force = false) => {
     setText(''); setErr(''); setState('loading');
-    const body = { kind, ...(['bazi', 'liunian', 'daily', 'career', 'health', 'love', 'ziwei'].includes(kind) ? { profileId: refId } : { recordId: refId }), ...extra, force };
+    const body = { kind, ...(['bazi', 'liunian', 'daily', 'career', 'wealth', 'health', 'love', 'ziwei'].includes(kind) ? { profileId: refId } : { recordId: refId }), ...extra, force };
     try {
       await api.stream('/api/ai/reading', body, (e) => {
         if (e.type === 'delta') setText((x) => x + (e.text || ''));
@@ -320,6 +383,7 @@ function ChatModal({ anchor, onClose, onAsk }: { anchor: Anchor | null; onClose:
           <Pressable onPress={onClose} accessibilityLabel={t('关闭')} hitSlop={10}><Text style={{ fontSize: 20, color: c.soft }}>✕</Text></Pressable>
         </View>
         <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+          {anchor.kind !== 'book' && <BookPanel anchor={anchor} onOpen={onClose} />}
           {!msgs.length && <View><P soft small>{t('可以直接选一个问题，或在下方输入你想问的：')}</P>{suggestQuestions(anchor).map((q) => <Btn key={q} title={q} onPress={() => send(t(q))} />)}</View>}
           {msgs.map((m, i) => (
             <View key={i} style={{ marginBottom: 12, alignItems: m.role === 'user' ? 'flex-end' : 'stretch' }}>
@@ -340,6 +404,32 @@ function ChatModal({ anchor, onClose, onAsk }: { anchor: Anchor | null; onClose:
         </View>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+/** 追问弹窗里：书上怎么说（点开跳到原文） */
+function BookPanel({ anchor, onOpen }: { anchor: Anchor; onOpen: () => void }) {
+  const { c, t } = useApp();
+  const [hits, setHits] = useState<any[] | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const text = [anchor.label, anchor.value, anchor.basis].filter(Boolean).join('。').slice(0, 800);
+    api.get<any[]>(`/api/books/lookup?kind=${encodeURIComponent(anchor.kind)}&limit=5&text=${encodeURIComponent(text)}${anchor.itemKey?.startsWith('term:') ? `&terms=${encodeURIComponent(anchor.label)}` : ''}`)
+      .then((h) => live && setHits(h)).catch(() => live && setHits([]));
+    return () => { live = false; };
+  }, [anchor]);
+  if (!hits?.length) return null;
+  return (
+    <View style={{ borderWidth: 1, borderColor: c.line, borderRadius: 4, padding: 10, marginBottom: 12, backgroundColor: c.bg }}>
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button"><Text style={{ fontFamily: SERIF, color: c.ink }}>{t('书上怎么说')}（{hits.length}） {open ? '▾' : '▸'}</Text></Pressable>
+      {open && hits.map((h) => (
+        <Pressable key={`${h.bookId}:${h.chapter}:${h.para}`} style={{ marginTop: 8 }} onPress={() => { onOpen(); navRef.isReady() && navRef.navigate('Reader', { id: h.bookId, n: h.chapter, p: h.para, t: h.term.includes(':') ? '' : h.term, fromKind: anchor.kind, fromRef: anchor.refId }); }}>
+          <Text style={{ color: c.blue, fontFamily: SERIF }}>《{h.title}》{h.chapterTitle}</Text>
+          <Text style={{ color: c.soft, fontSize: 13 }}>{h.snippet}</Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 

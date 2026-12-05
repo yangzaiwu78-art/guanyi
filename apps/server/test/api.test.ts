@@ -6,11 +6,13 @@ import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { execSync } from 'node:child_process';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yijing-test-'));
 process.env.DATA_DIR = tmp;
 process.env.DB_FILE = ':memory:';
 process.env.WEB_DIST = path.join(tmp, 'no-web');
+process.env.BOOKS_DIR = path.join(tmp, 'bundled-books');
 
 let base = '';
 let server: http.Server;
@@ -457,4 +459,72 @@ test('奇门、六壬、公司起名、英文名、个人择日、字库导入�
   assert.deepEqual(t2.data.translations, ['EN:日主中和', 'EN:喜用木']);
   await api('PUT', '/api/admin/routes/light', { chain: [{ providerId: 'prov_mock', model: 'template-v1' }] }, admin);
   assert.deepEqual((await api('POST', '/api/translate', { texts: ['喜用木'] })).data.translations, ['EN:喜用木']); // 来自缓存
+});
+
+test('书房：导入 TXT / 文字版 PDF / 扫描版 PDF（OCR），查原文、阅读、搜索、原文问 AI', { timeout: 180_000 }, async () => {
+  const fx = (f: string) => fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures', f));
+  const up = async (file: string, q: string, token = admin) => {
+    const res = await fetch(`${base}/api/admin/books/upload?filename=${encodeURIComponent(file)}&${q}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fx(file) });
+    return { status: res.status, data: await res.json() as any };
+  };
+  const waitJob = async (id: string) => {
+    for (let i = 0; i < 300; i++) {
+      const j = (await api('GET', '/api/admin/books/jobs', undefined, admin)).data.find((x: any) => x.id === id);
+      if (j.status === 'done' || j.status === 'error') return j;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    throw new Error('导入超时');
+  };
+  // 书目：内置《周易》+ 待导入的《地理五诀》等
+  const list0 = (await api('GET', '/api/books')).data;
+  assert.equal(list0[0].id, 'zhouyi');
+  assert.ok(list0.some((b: any) => b.title === '地理五诀' && b.status === 'catalog'));
+  assert.ok([401, 403].includes((await up('sample.txt', 'title=x', guest)).status));
+  assert.equal((await up('sample.txt', '')).status, 400);
+  // GB/Big5 编码的 TXT，书名与书目一致时自动补全作者等
+  const j1 = await waitJob((await up('sample-big5.txt', `title=${encodeURIComponent('子平真詮')}`)).data.id);
+  assert.equal(j1.status, 'done', j1.message);
+  const meta = (await api('GET', `/api/books/${j1.bookId}`)).data;
+  assert.equal(meta.meta.author, '沈孝瞻');
+  assert.deepEqual(meta.meta.modules, ['八字']);
+  assert.deepEqual(meta.toc.map((t: any) => t.title), ['卷首', '論天乙貴人', '論正官', '論用神']);
+  // 文字版 PDF：保留原书 PDF 和页码
+  const j2 = await waitJob((await up('sample.pdf', `title=${encodeURIComponent('测试文字本')}&modules=${encodeURIComponent('八字')}`)).data.id);
+  assert.equal(j2.status, 'done', j2.message);
+  const ch = (await api('GET', `/api/books/${j2.bookId}/chapters/2`)).data;
+  assert.equal(ch.chapter.title, '論天乙貴人');
+  assert.equal(ch.chapter.paras[0].pg, 1);
+  assert.equal(ch.next.title, '論正官');
+  const pdf = await fetch(`${base}/api/books/${j2.bookId}/pdf`);
+  assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+  const part = await fetch(`${base}/api/books/${j2.bookId}/pdf`, { headers: { Range: 'bytes=0-99' } });
+  assert.equal(part.status, 206);
+  assert.equal((await part.arrayBuffer()).byteLength, 100);
+  // 扫描版：逐页 OCR
+  const hasOcr = (() => { try { return execSync('tesseract --list-langs 2>&1').toString().includes('chi_sim'); } catch { return false; } })();
+  if (hasOcr) {
+    const j3 = await waitJob((await up('scan.pdf', `title=${encodeURIComponent('测试扫描本')}`)).data.id);
+    assert.equal(j3.status, 'done', j3.message);
+    const m3 = (await api('GET', `/api/books/${j3.bookId}`)).data;
+    assert.equal(m3.meta.ocr, true);
+    assert.ok(m3.toc.length >= 3 && m3.toc.some((t: any) => t.title.includes('天乙')), JSON.stringify(m3.toc));
+  }
+  // 推演结果 → 原文：八字结果优先命理书，标题命中排前
+  const hits = (await api('GET', `/api/books/lookup?kind=bazi&text=${encodeURIComponent('日柱逢天乙贵人')}`)).data;
+  assert.equal(hits[0].chapterTitle, '論天乙貴人');
+  const zy = (await api('GET', `/api/books/lookup?kind=liuyao&terms=${encodeURIComponent('卦:乾')}`)).data;
+  assert.equal(zy[0].bookId, 'zhouyi');
+  assert.equal(zy[0].chapter, 1);
+  // 繁体界面：原文保持原样
+  const s = (await api('GET', `/api/books/search?q=${encodeURIComponent('伤官见官')}`)).data;
+  assert.ok(s.length >= 2);
+  // 原文问 AI（离线模板）：带上出处、上下文和来源命盘
+  const pid = (await api('GET', '/api/profiles', undefined, admin)).data[0].id;
+  const anchor = { kind: 'book', refId: j1.bookId, itemKey: `para:2:0`, label: '《子平真詮》論天乙貴人', value: '天乙貴人者……', fromKind: 'bazi', fromRef: pid };
+  const r = await sse('/api/ai/chat', { anchor, message: '这段话对我的命盘意味着什么？' }, admin);
+  assert.ok(r.text.includes('子平真詮') && r.text.includes('天乙貴人者'), r.text);
+  // 删除
+  assert.equal((await api('DELETE', `/api/admin/books/${j2.bookId}`, undefined, admin)).status, 200);
+  assert.equal((await api('GET', `/api/books/${j2.bookId}/chapters/1`)).status, 404);
+  assert.equal((await api('DELETE', '/api/admin/books/zhouyi', undefined, admin)).status, 400);
 });

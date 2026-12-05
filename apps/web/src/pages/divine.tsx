@@ -1,3 +1,4 @@
+import { ALL_HEXAGRAMS } from '@yijing/engine';
 import React, { useState } from 'react';
 import { Ask, ErrorText, Page, Reading, Spinner, TxNote, api, go, useApp, useLoad, useRoute, useTx } from '../lib';
 import { InsightView } from '../insight';
@@ -178,8 +179,8 @@ function LiuyaoView({ r, id }: { r: any; id: string }) {
     <>
       <p className="small muted">{r.time.solar} · {r.time.yearGz}{t('年')} {r.time.monthGz}{t('月')} {r.time.dayGz}{t('日')} {r.time.hourGz}{t('时')} · {t('旬空')} {r.kongwang.join('')}</p>
       <div className="gua panel">
-        <figure><Hexagram lines={r.main.lines} moving={r.movingPositions} size={120} /><figcaption>{r.main.fullName}<Ask anchor={A('main', `本卦${r.main.fullName}`, r.main.judgment, `${r.main.palaceName}${r.main.palaceOrder}`)} /></figcaption><div className="small muted">{r.main.palaceName} · {r.main.palaceOrder}</div></figure>
-        {r.changed && <figure><Hexagram lines={r.changed.lines} size={120} /><figcaption>{r.changed.fullName}<Ask anchor={A('changed', `变卦${r.changed.fullName}`, r.changed.judgment)} /></figcaption><div className="small muted">{t('变卦')}</div></figure>}
+        <figure><Hexagram lines={r.main.lines} moving={r.movingPositions} size={120} /><figcaption>{r.main.fullName}<Ask anchor={A('main', `本卦${r.main.fullName}`, r.main.judgment, `${r.main.palaceName}${r.main.palaceOrder}`)} /><ZhouyiLink h={r.main} from={`liuyao:${id}`} /></figcaption><div className="small muted">{r.main.palaceName} · {r.main.palaceOrder}</div></figure>
+        {r.changed && <figure><Hexagram lines={r.changed.lines} size={120} /><figcaption>{r.changed.fullName}<Ask anchor={A('changed', `变卦${r.changed.fullName}`, r.changed.judgment)} /><ZhouyiLink h={r.changed} from={`liuyao:${id}`} /></figcaption><div className="small muted">{t('变卦')}</div></figure>}
         <figure><Hexagram lines={r.hu.lines} size={80} /><figcaption className="small">{r.hu.fullName}</figcaption><div className="small muted">{t('互卦')}</div></figure>
         <div style={{ flex: 1, minWidth: 220 }}>
           <p style={{ fontFamily: 'var(--serif)' }}>{r.main.name}：{r.main.judgment}</p>
@@ -227,13 +228,13 @@ function LiuyaoView({ r, id }: { r: any; id: string }) {
 function MeihuaView({ r, id }: { r: any; id: string }) {
   const { t } = useApp();
   const x = useTx();
-  const A = (k: string, label: string, value?: string) => ({ kind: 'meihua', refId: id, itemKey: k, label, value });
+  const A = (k: string, label: string, value?: string, basis?: string) => ({ kind: 'meihua', refId: id, itemKey: k, label, value, basis });
   return (
     <>
       <p className="small muted">{r.method} · {Object.entries(r.numbers).map(([k, v]) => `${k}${v}`).join('，')} · {t('动爻')} {r.movingLine}</p>
       <div className="gua panel">
         {([['本卦', r.main, [r.movingLine]], ['互卦', r.hu, []], ['变卦', r.changed, []]] as const).map(([k, h, mv]) => (
-          <figure key={k}><Hexagram lines={h.lines} moving={mv as number[]} size={110} /><figcaption>{h.fullName}<Ask anchor={A(k, `${k}${h.fullName}`, h.judgment)} /></figcaption><div className="small muted">{t(k)}</div></figure>
+          <figure key={k}><Hexagram lines={h.lines} moving={mv as number[]} size={110} /><figcaption>{h.fullName}<Ask anchor={A(k, `${k}${h.fullName}`, h.judgment)} /><ZhouyiLink h={h} from={`meihua:${id}`} /></figcaption><div className="small muted">{t(k)}</div></figure>
         ))}
       </div>
       <section className="panel">
@@ -261,4 +262,12 @@ function MeihuaView({ r, id }: { r: any; id: string }) {
       )}
     </>
   );
+}
+
+/** 卦名旁：跳到《周易》该卦的卦辞爻辞 */
+function ZhouyiLink({ h, from }: { h: any; from: string }) {
+  const { t } = useApp();
+  const n = h?.number || ALL_HEXAGRAMS().find((x) => x.fullName === h?.fullName)?.number;
+  if (!n) return null;
+  return <a className="book-ref" style={{ marginLeft: '.4rem' }} href={`#/books/zhouyi/${n}?from=${from}`} title={t('《周易》原文')}>周易</a>;
 }
