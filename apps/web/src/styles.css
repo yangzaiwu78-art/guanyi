@@ -399,3 +399,43 @@ tr.sel td { background: color-mix(in srgb, var(--shiqing) 8%, transparent); }
 .para-tools .pg { font-family: var(--sans); font-size: .75rem; text-decoration: none; white-space: nowrap; }
 .reader-nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: .5rem 0 1rem; }
 @media (hover: none) { .para-tools { opacity: 1; } }
+
+/* ---------- 图标 ---------- */
+.icon { flex: none; vertical-align: -0.2em; }
+.rail nav a { display: flex; align-items: center; gap: .55rem; }
+.rail nav a .icon { color: var(--dai-soft); }
+.rail nav a[aria-current="page"] .icon { color: var(--zhusha); }
+.tabbar a .glyph { display: block; margin: 0 auto 2px; }
+.entry { display: grid; grid-template-columns: auto 1fr; column-gap: .75rem; align-items: start; }
+.entry h3, .entry p { grid-column: 2; }
+.entry-icon { grid-row: 1 / span 2; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: var(--r); border: 1px solid var(--line); color: var(--shiqing); background: var(--yuebai); }
+.entry:hover .entry-icon { color: var(--zhusha); border-color: var(--zhusha); }
+
+/* ---------- 阴宅 ---------- */
+.yin-forms { display: grid; gap: .4rem; margin-bottom: .9rem; }
+.yin-group { font-family: var(--serif); color: var(--shiqing); }
+.yin-form-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px dashed var(--line); }
+.yin-form-row .seg button { min-height: 32px; padding: .2rem .7rem; }
+.big-serif { font-family: var(--serif); font-size: 1.35rem; font-weight: 600; }
+.ring-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+@media (max-width: 700px) { .ring-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.ring-cell { border: 1px solid var(--line); border-radius: 3px; padding: .3rem .2rem; text-align: center; display: grid; font-size: .8125rem; background: var(--xuan); }
+.ring-m { font-family: var(--serif); font-size: 1rem; font-weight: 600; }
+.ring-cell.st-good .ring-s { color: var(--tenghuang); }
+.ring-cell.st-bad .ring-s { color: var(--dai-soft); }
+.ring-cell.is-facing { outline: 2px solid var(--zhusha); }
+.ring-cell.is-exit { outline: 2px solid var(--shiqing); }
+.fs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; max-width: 360px; }
+.fs-cell { border: 1px solid var(--line); padding: .4rem; text-align: center; background: var(--xuan); }
+.fs-cell .xiang { color: var(--zhusha); }
+
+/* ---------- 号码 ---------- */
+.num-pairs { display: flex; flex-wrap: wrap; gap: .4rem; }
+.num-pair { border: 1px solid var(--line); border-radius: 3px; padding: .2rem .5rem; font-variant-numeric: tabular-nums; }
+.num-pair.good { border-color: var(--tenghuang); }
+.num-pair.bad { border-color: var(--dai-soft); color: var(--dai-soft); }
+.num-pair b { font-family: var(--serif); margin-left: .3rem; }
+.score-big { font-family: var(--serif); font-size: 2.5rem; font-weight: 700; line-height: 1; }
+.tail-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; }
+.tail-item { border: 1px solid var(--line); border-radius: var(--r); padding: .5rem .6rem; background: var(--xuan); }
+.tail-item .tail { font-size: 1.25rem; font-weight: 700; letter-spacing: .08em; font-variant-numeric: tabular-nums; }

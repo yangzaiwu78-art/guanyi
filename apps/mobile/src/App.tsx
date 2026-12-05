@@ -6,7 +6,9 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { AppProvider, Loading, SERIF, TopInset, navRef, useApp } from './core';
+import { AppProvider, Icon, Loading, SERIF, TopInset, navRef, useApp } from './core';
+import { HaomaScreen } from './screens/haoma';
+import { YinzhaiScreen } from './screens/yinzhai';
 import { AlmanacScreen, BaziScreen, DivineResultScreen, DivineScreen, HomeScreen } from './screens/main';
 import { CompassScreen } from './screens/compass';
 import { ShishiScreen } from './screens/shishi';
@@ -17,7 +19,7 @@ const Stack = createNativeStackNavigator();
 /** 标签页没有导航栏：告诉页面让出状态栏（刘海 / 灵动岛）的高度 */
 const withTopInset = (C: React.ComponentType<any>) => function TabPage(p: any) { return <TopInset.Provider value><C {...p} /></TopInset.Provider>; };
 const TABS: [string, React.ComponentType<any>, string, string][] = ([
-  ['Home', HomeScreen, '今', '今日'], ['Bazi', BaziScreen, '命', '命盘'], ['Divine', DivineScreen, '卜', '占卜'], ['Almanac', AlmanacScreen, '历', '黄历'], ['Tools', ToolsScreen, '器', '工具'], ['Me', MeScreen, '我', '我的'],
+  ['Home', HomeScreen, 'today', '今日'], ['Bazi', BaziScreen, 'bazi', '命盘'], ['Divine', DivineScreen, 'divine', '占卜'], ['Almanac', AlmanacScreen, 'almanac', '黄历'], ['Tools', ToolsScreen, 'tools', '工具'], ['Me', MeScreen, 'me', '我的'],
 ] as [string, React.ComponentType<any>, string, string][]).map(([n, C, g, l]) => [n, withTopInset(C), g, l]);
 
 function Tabs() {
@@ -25,7 +27,7 @@ function Tabs() {
   return (
     <Tab.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: c.red, tabBarInactiveTintColor: c.soft, tabBarStyle: { backgroundColor: c.paper, borderTopColor: c.line } }}>
       {TABS.map(([name, comp, glyph, label]) => (
-        <Tab.Screen key={name} name={name} component={comp} options={{ tabBarLabel: t(label), tabBarIcon: ({ color }) => <Text style={{ fontFamily: SERIF, fontSize: 18, color }}>{glyph}</Text> }} />
+        <Tab.Screen key={name} name={name} component={comp} options={{ tabBarLabel: t(label), tabBarIcon: ({ color }) => <Icon name={glyph} size={22} color={color} /> }} />
       ))}
     </Tab.Navigator>
   );
@@ -46,7 +48,9 @@ function Root() {
         <Stack.Screen name="Naming" component={NamingScreen} options={{ title: t('起名') }} />
         <Stack.Screen name="Compass" component={CompassScreen} options={{ title: t('风水罗盘') }} />
         <Stack.Screen name="Shishi" component={ShishiScreen} options={{ title: t('奇门 · 六壬') }} />
-        <Stack.Screen name="Fengshui" component={FengshuiScreen} options={{ title: t('风水') }} />
+        <Stack.Screen name="Fengshui" component={FengshuiScreen} options={{ title: t('阳宅风水') }} />
+        <Stack.Screen name="Yinzhai" component={YinzhaiScreen} options={{ title: t('阴宅风水') }} />
+        <Stack.Screen name="Haoma" component={HaomaScreen} options={{ title: t('号码吉凶') }} />
         <Stack.Screen name="Xiang" component={XiangScreen} options={{ title: t('相学') }} />
         <Stack.Screen name="Profiles" component={ProfilesScreen} options={{ title: t('档案') }} />
         <Stack.Screen name="Records" component={RecordsScreen} options={{ title: t('记录') }} />

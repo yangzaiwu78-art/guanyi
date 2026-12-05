@@ -18,6 +18,8 @@ export * from './luopan';
 export * from './insight';
 export * from './brandname';
 export * from './i18n';
+export * from './numbers';
+export * from './yinzhai';
 
 export const ENGINE_VERSION = '0.1.0';
 export * from './qimen';

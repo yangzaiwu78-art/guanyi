@@ -18,7 +18,7 @@ export function FengshuiPage() {
 
 function FengshuiNew() {
   const { t } = useApp();
-  const [kind, setKind] = useState<'yang' | 'yin'>('yang');
+  const kind = 'yang' as const;
   const [deg, setDeg] = useState(() => { const m = /[?&]deg=([\d.]+)/.exec(location.hash); return m ? Number(m[1]) % 360 : 180; });
   const [profileId, setProfileId] = useState('');
   const [builtYear, setBuiltYear] = useState('');
@@ -49,11 +49,8 @@ function FengshuiNew() {
     } catch (e) { setErr((e as Error).message); setBusy(''); }
   };
   return (
-    <Page title="风水" sub="阳宅 · 阴宅">
-      <div className="seg" style={{ marginBottom: '1rem' }}>
-        <button aria-pressed={kind === 'yang'} onClick={() => setKind('yang')}>{t('阳宅（住宅、办公室）')}</button>
-        <button aria-pressed={kind === 'yin'} onClick={() => setKind('yin')}>{t('阴宅（墓地）')}</button>
-      </div>
+    <Page title="阳宅风水" sub="住宅 · 办公 · 店铺">
+      <p className="small muted">{t('看墓地请用')} <a href="#/yinzhai">{t('阴宅风水')}</a>{t('：按坐向、水口、形峦与年家吉凶分析。')}</p>
       <section className="panel">
         <h3 style={{ marginTop: 0 }}>{t('1. 测量坐向')}</h3>
         <Luopan deg={deg} onChange={setDeg} />

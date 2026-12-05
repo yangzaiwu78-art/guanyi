@@ -25,7 +25,7 @@ function BookRef({ hit, from }: { hit?: any; from: { kind: string; ref: string }
   if (!hit) return null;
   return (
     <Text onPress={() => navRef.isReady() && navRef.navigate('Reader', { id: hit.bookId, n: hit.chapter, p: hit.para, t: hit.term.includes(':') ? '' : hit.term, fromKind: from.kind, fromRef: from.ref })}
-      style={{ color: c.blue, fontFamily: SERIF, fontSize: 12 }}>{`  〔典〕《${hit.title}》${hit.chapterTitle.slice(0, 8)}`}</Text>
+      style={{ color: c.blue, fontFamily: SERIF, fontSize: 12 }}>{`  〔典〕《${hit.title}》${hit.ocr ? '扫描本' : hit.chapterTitle.slice(0, 8)}`}</Text>
   );
 }
 

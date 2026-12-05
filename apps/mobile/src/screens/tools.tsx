@@ -10,16 +10,30 @@ import * as DocumentPicker from 'expo-document-picker';
 import { SHICHEN_OPTIONS } from '@yijing/engine';
 import { LuopanView, headingThrottle } from '../luopan';
 import { LANG_LABEL, TIMEZONE_OPTIONS, findPlace, searchPlaces, type Lang, type Place } from '@yijing/client';
-import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad, MODE, localBackend } from '../core';
+import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad, MODE, localBackend, Icon } from '../core';
 import { InsightCards } from '../insight';
 import { ReminderCard } from '../reminders';
 
 export function ToolsScreen({ navigation }: any) {
-  const items: [string, string, string][] = [['Books', '典籍书房', '三命通会、滴天髓、地理五诀等原文，可搜索、可问 AI'], ['Ziwei', '紫微斗数', '十二宫、主星、四化与大限'], ['Hehun', '合婚 · 配对', '两人的五行与夫妻宫'], ['Naming', '起名改名', '按喜用神与五格起名'], ['Fengshui', '风水看图', '户型、实景、罗盘坐向'], ['Xiang', '手相面相', '拍照识别后逐项确认'], ['Profiles', '命主档案', '命主信息'], ['Records', '我的记录', '卦例、报告与批注']];
-  const { t } = useApp();
+  const items: [string, string, string, string][] = [
+    ['Ziwei', '紫微斗数', '十二宫、主星、四化与大限', 'ziwei'], ['Hehun', '合婚 · 配对', '两人的五行与夫妻宫', 'hehun'], ['Naming', '起名改名', '按喜用神与五格起名', 'naming'],
+    ['Haoma', '号码吉凶', '手机号、车牌号，按八字选号', 'haoma'], ['Compass', '风水罗盘', '二十四山、八宅、玄空飞星', 'luopan'], ['Fengshui', '阳宅风水', '住宅、办公、店铺：户型与方位', 'yangzhai'],
+    ['Yinzhai', '阴宅风水', '墓地：坐向、水口、形峦与年家吉凶', 'yinzhai'], ['Shishi', '奇门 · 六壬', '择方位、择时', 'shishi'], ['Xiang', '手相面相', '拍照识别后逐项确认', 'xiang'],
+    ['Books', '典籍书房', '古籍原文，可搜索、可问 AI', 'books'], ['Profiles', '命主档案', '命主信息', 'profiles'], ['Records', '我的记录', '卦例、报告与批注', 'records'],
+  ];
+  const { c, t } = useApp();
   return (
     <Screen title="工具">
-      {items.map(([r, l, d]) => <Pressable key={r} onPress={() => navigation.navigate(r)}><Card><H>{t(l)}</H><P soft small>{t(d)}</P></Card></Pressable>)}
+      <View style={[styles.row, { justifyContent: 'space-between' }]}>
+        {items.map(([r, l, d, icon]) => (
+          <Pressable key={r} onPress={() => navigation.navigate(r)} accessibilityRole="button" accessibilityLabel={t(l)}
+            style={({ pressed }) => ({ width: '48.5%', backgroundColor: c.paper, borderWidth: 1, borderColor: c.line, borderRadius: 4, padding: 12, marginBottom: 10, opacity: pressed ? 0.8 : 1 })}>
+            <View style={{ width: 38, height: 38, borderRadius: 4, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, marginBottom: 8 }}><Icon name={icon} size={22} /></View>
+            <Text style={{ fontFamily: SERIF, fontSize: 16, fontWeight: '600', color: c.ink }}>{t(l)}</Text>
+            <Text style={{ fontSize: 12, color: c.soft, marginTop: 2 }} numberOfLines={2}>{t(d)}</Text>
+          </Pressable>
+        ))}
+      </View>
     </Screen>
   );
 }
@@ -226,7 +240,7 @@ export function FengshuiScreen() {
   const run = async () => { setErr(''); try { setLive(false); setRec(await api.post('/api/fengshui', { facingDeg: deg, profileId: pid || undefined, rooms, year: new Date().getFullYear() })); } catch (e) { setErr((e as Error).message); } };
   const r = rec?.result;
   return (
-    <Screen title="风水" sub="阳宅 · 阴宅">
+    <Screen title="阳宅风水" sub="住宅 · 办公 · 店铺">
       <Card>
         <LuopanView deg={deg} onChange={setDeg} />
         <P small soft style={{ textAlign: 'center', marginVertical: 6 }}>{t('手机平放、远离金属和电器，站在屋内面向大门（或主要采光面）方向。读数以磁北为准，与传统罗盘一致。')}</P>

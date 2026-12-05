@@ -435,6 +435,37 @@ await step('典籍书房：结果跳原文、阅读、搜索、原文问 AI', as
   await page.waitForSelector('.reader p.hit mark');
 });
 
+await step('号码吉凶：手机号、车牌、按八字选号', async () => {
+  await page.goto(BASE + '/#/haoma');
+  await page.waitForSelector('input[inputmode=tel]');
+  await page.fill('input[inputmode=tel]', '138 1368 6831');
+  await page.click('button.primary:has-text("测算")');
+  await page.waitForSelector('.num-pair');
+  await page.waitForSelector('.insight');
+  await shot(page, 'haoma-result');
+  await page.goto(BASE + '/#/haoma');
+  await page.click('button:has-text("按八字选号")');
+  await page.fill('textarea', '13800138000 13912345678 15013686831');
+  await page.click('button:has-text("比较并推荐")');
+  await page.waitForSelector('.tail-item');
+  await shot(page, 'haoma-pick');
+});
+
+await step('阴宅风水：坐向、水口、形峦 → 推演与方案', async () => {
+  await page.goto(BASE + '/#/yinzhai');
+  await page.waitForSelector('.yin-form-row');
+  await page.selectOption('label:has-text("水口") select', '乙');
+  await page.selectOption('label:has-text("来水方") select', '戌');
+  await page.click('.yin-form-row >> nth=2 >> button:has-text("是")');
+  await page.click('.yin-form-row >> nth=7 >> button:has-text("否")');
+  await page.click('button.primary:has-text("开始分析")');
+  await page.waitForSelector('.ring-grid');
+  await page.waitForSelector('.insight');
+  await shot(page, 'yinzhai-result');
+  await page.goto(BASE + '/#/fengshui');
+  await page.waitForSelector('text=阳宅风水');
+});
+
 await step('繁体与英文', async () => {
   await page.goto(BASE + '/#/me');
   await page.click('button:has-text("繁體中文")');

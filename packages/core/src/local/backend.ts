@@ -7,7 +7,7 @@ import { AppError } from '../errors';
 import {
   READING_KINDS, almanacMonth, baziReport, brandReq, buildReadingContext, calendarConvert, chatBaseContext, englishReq, extractJson, fengshuiReq, hehunReq,
   industries, insightOf, jieqiOfYear, liurenReq, liuyaoReq, meihuaReq, namingEvaluate, namingReq, normalizeProfile, parseDate, parseJsonArray, qimenReq,
-  qimenTopics, todayCN, xiangxueReq, zeriReq, ziweiWithInsight, need, type Dal, type NewRecord,
+  qimenTopics, todayCN, xiangxueReq, zeriReq, ziweiWithInsight, need, yinzhaiReq, yinForms, haomaReq, haomaPick, type Dal, type NewRecord,
 } from '../domain';
 import { PROVIDER_PRESETS, listModels, streamChat, type ChatImage, type ChatMessage, type ProviderCfg } from '../ai/providers';
 import { composeSystem } from '../ai/prompts';
@@ -187,6 +187,10 @@ export function createLocalBackend(o: LocalOptions) {
   on('POST', '/api/naming/english', (b) => englishReq(dal, b));
   on('POST', '/api/fengshui', (b) => saveNew(fengshuiReq(dal, b)));
   on('POST', '/api/xiangxue', (b) => saveNew(xiangxueReq(b)));
+  on('POST', '/api/yinzhai', (b) => saveNew(yinzhaiReq(dal, b)));
+  on('GET', '/api/yinzhai/forms', () => yinForms());
+  on('POST', '/api/haoma', (b) => saveNew(haomaReq(dal, b)));
+  on('POST', '/api/haoma/pick', (b) => haomaPick(dal, b));
   on('GET', '/api/almanac', (_b, _p, q) => { const d = parseDate(q.get('date')); return almanac(d.y, d.m, d.d); });
   on('GET', '/api/almanac/month', (_b, _p, q) => almanacMonth(Number(q.get('year')), Number(q.get('month'))));
   on('GET', '/api/calendar/convert', (_b, _p, q) => calendarConvert({ calendar: q.get('calendar'), year: q.get('year'), month: q.get('month'), day: q.get('day'), leap: q.get('leap') }));

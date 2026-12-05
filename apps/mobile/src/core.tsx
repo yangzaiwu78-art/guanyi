@@ -7,7 +7,7 @@ import {
 import * as SecureStore from 'expo-secure-store';
 import * as Localization from 'expo-localization';
 import Constants from 'expo-constants';
-import Svg, { Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Path as SvgPath, Rect, Text as SvgText } from 'react-native-svg';
 import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Asset } from 'expo-asset';
@@ -15,7 +15,7 @@ import { createNavigationContainerRef } from '@react-navigation/native';
 import { BUNDLED_BOOKS } from './books.generated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createLocalBackend, setHttpTransport, xhrTransport, type BookStore, type KV } from '@yijing/core';
-import { CLICKABLE_RE, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type T } from '@yijing/client';
+import { CLICKABLE_RE, ICONS, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type T } from '@yijing/client';
 
 // ---------- 主题（与网页端同一套新中式色板） ----------
 export const palettes = {
@@ -180,6 +180,13 @@ export function Screen({ title, sub, children }: { title: string; sub?: string; 
     </ScrollView>
     </View>
   );
+}
+/** 功能图标（与网页同一套线性图标） */
+export function Icon({ name, size = 22, color }: { name: string; size?: number; color?: string }) {
+  const { c } = useApp();
+  const d = ICONS[name];
+  if (!d) return null;
+  return <Svg width={size} height={size} viewBox="0 0 24 24"><SvgPath d={d} fill="none" stroke={color || c.blue} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" /></Svg>;
 }
 export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const { c } = useApp();
@@ -425,7 +432,7 @@ function BookPanel({ anchor, onOpen }: { anchor: Anchor; onOpen: () => void }) {
       <Pressable onPress={() => setOpen(!open)} accessibilityRole="button"><Text style={{ fontFamily: SERIF, color: c.ink }}>{t('书上怎么说')}（{hits.length}） {open ? '▾' : '▸'}</Text></Pressable>
       {open && hits.map((h) => (
         <Pressable key={`${h.bookId}:${h.chapter}:${h.para}`} style={{ marginTop: 8 }} onPress={() => { onOpen(); navRef.isReady() && navRef.navigate('Reader', { id: h.bookId, n: h.chapter, p: h.para, t: h.term.includes(':') ? '' : h.term, fromKind: anchor.kind, fromRef: anchor.refId }); }}>
-          <Text style={{ color: c.blue, fontFamily: SERIF }}>《{h.title}》{h.chapterTitle}</Text>
+          <Text style={{ color: c.blue, fontFamily: SERIF }}>《{h.title}》{h.ocr ? t('（扫描本 OCR）') : h.chapterTitle}</Text>
           <Text style={{ color: c.soft, fontSize: 13 }}>{h.snippet}</Text>
         </Pressable>
       ))}

@@ -234,3 +234,34 @@ test('财运专题：财星喜忌、身财平衡、财库、未来十年财运�
   for (const k of ['财运概要', '财星', '身财平衡', '求财方式', '财库', '未来十年']) assert.ok(r.text.includes(k), k);
   assert.ok(/\d{4}年（..）：财运 \d+ 分/.test(r.text));
 });
+
+test('号码吉凶与选号、阴宅分析（本机）', async () => {
+  const b = createLocalBackend({ storage: memKV(), getLang: () => 'zh-Hans' });
+  const p = await b.post('/api/profiles', { name: '本人', gender: 'male', birth: BIRTH });
+  const h = await b.post('/api/haoma', { kind: 'phone', number: '138 1368 6831', profileId: p.id });
+  assert.equal(h.result.digits, '13813686831');
+  assert.ok(h.result.pairs.length >= 5 && h.result.fav && h.result.owner.lucky.length);
+  assert.ok(h.insight.derivation.length >= 4);
+  await assert.rejects(b.post('/api/haoma', { kind: 'phone', number: '123' }), /完整/);
+  const plate = await b.post('/api/haoma', { kind: 'plate', number: '粤B·3H819' });
+  assert.equal(plate.result.digits, '3819');
+  const pick = await b.post('/api/haoma/pick', { kind: 'phone', profileId: p.id, candidates: '13800138000, 13912345678 15013686831', prefix: '1381234' });
+  assert.equal(pick.ranked.length, 3);
+  assert.ok(pick.ranked[0].score >= pick.ranked[2].score);
+  assert.ok(pick.tails.length > 3 && pick.tails.every((x: any) => !x.tail.includes('4')));
+  const r = await collect(b, '/api/ai/reading', { kind: 'haoma', recordId: h.id });
+  assert.ok(r.text.includes('数字磁场'));
+
+  const forms = await b.get('/api/yinzhai/forms');
+  assert.ok(forms.length >= 10);
+  const y = await b.post('/api/yinzhai', { facingDeg: 225, waterExitDeg: 112, waterFromDeg: 300, year: 2027, forms: { kaoshan: true, mingtang: false }, deceasedBirthYear: 1940 });
+  assert.equal(y.result.ju, '水');
+  assert.ok(y.insight.good.some((g: any) => g.aspect === '水口'));
+  assert.ok(y.insight.plan.length >= 1);
+  const y2 = await b.post('/api/yinzhai', { facingDeg: 0, year: 2026 }); // 坐午山，2026 午年
+  assert.ok(y2.result.findings.length >= 0);
+  const yr = await collect(b, '/api/ai/reading', { kind: 'yinzhai', recordId: y.id });
+  assert.ok(yr.text.includes('坐艮向坤'), yr.text);
+  // 推演条目能找到《地理五诀》等风水书（本机无书时为空数组，不报错）
+  assert.ok(Array.isArray(await b.post('/api/books/refs', { kind: 'yinzhai', items: ['水出乙辰'] })));
+});

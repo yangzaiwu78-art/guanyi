@@ -38,7 +38,7 @@ export function BookRefs({ hits, from }: { hits?: BookHit[]; from?: { kind: stri
     <span className="book-refs">
       {hits.map((h) => (
         <a key={`${h.bookId}:${h.chapter}:${h.para}`} className="book-ref" href={bookHref(h, from)} title={t('书上怎么说：{x}', { x: h.snippet })}>
-          《{h.title}》{h.chapterTitle.length > 10 ? h.chapterTitle.slice(0, 10) + '…' : h.chapterTitle}
+          《{h.title}》{h.ocr ? t('扫描本') : h.chapterTitle.length > 10 ? h.chapterTitle.slice(0, 10) + '…' : h.chapterTitle}
         </a>
       ))}
     </span>
@@ -63,7 +63,7 @@ export function BookPanel({ kind, text, terms, from }: { kind: string; text: str
       <ul>
         {hits.map((h) => (
           <li key={`${h.bookId}:${h.chapter}:${h.para}`}>
-            <a href={bookHref(h, from)}>《{h.title}》{h.chapterTitle}</a>
+            <a href={bookHref(h, from)}>《{h.title}》{h.ocr ? t('（扫描本 OCR）') : h.chapterTitle}</a>
             <div className="small book-snippet">{h.snippet}</div>
           </li>
         ))}

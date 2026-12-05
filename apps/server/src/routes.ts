@@ -17,7 +17,7 @@ import {
 } from './services';
 import {
   READING_KINDS, almanacMonth, brandReq, calendarConvert, chatBaseContext, englishReq, fengshuiReq, hehunReq, industries, jieqiOfYear, liurenReq, liuyaoReq, meihuaReq,
-  namingEvaluate, namingReq, parseDate, parseJsonArray, bookChatContext, qimenReq, qimenTopics, todayCN, xiangxueReq, zeriReq, type NewRecord,
+  namingEvaluate, namingReq, parseDate, parseJsonArray, bookChatContext, yinzhaiReq, yinForms, haomaReq, haomaPick, qimenReq, qimenTopics, todayCN, xiangxueReq, zeriReq, type NewRecord,
 } from '@yijing/core';
 import { DEFAULT_LIMITS, TIERS, checkQuota, extractJson, getRoute, runAI, tierOf, type Tier } from './ai/gateway';
 import { PROVIDER_PRESETS, listModels, streamChat, type ProviderKind } from '@yijing/core';
@@ -233,6 +233,10 @@ router.post('/api/fengshui', 'user', ({ user, body }) => saveNew(user!, fengshui
 
 // ---------------- 相学 ----------------
 router.post('/api/xiangxue', 'user', ({ user, body }) => saveNew(user!, xiangxueReq(body)));
+router.post('/api/yinzhai', 'user', ({ user, body }) => saveNew(user!, yinzhaiReq(dalOf(user!), body)));
+router.get('/api/yinzhai/forms', 'none', () => yinForms());
+router.post('/api/haoma', 'user', ({ user, body }) => saveNew(user!, haomaReq(dalOf(user!), body)));
+router.post('/api/haoma/pick', 'user', ({ user, body }) => haomaPick(dalOf(user!), body));
 
 // ---------------- 图片 ----------------
 const PURPOSES = ['palm', 'face', 'floorplan', 'site', 'grave'];

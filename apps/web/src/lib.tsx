@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { SHICHEN_OPTIONS } from '@yijing/engine';
 import { BookPanel } from './books';
-import { CLICKABLE_RE, PLACES, TIMEZONE_OPTIONS, findPlace, searchPlaces, buildIcs, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type StreamEvent, type T } from '@yijing/client';
+import { CLICKABLE_RE, ICONS, PLACES, TIMEZONE_OPTIONS, findPlace, searchPlaces, buildIcs, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type StreamEvent, type T } from '@yijing/client';
 
 /** 以档案为对象的解读类型（其余以记录为对象） */
 export const PROFILE_KINDS = ['bazi', 'liunian', 'daily', 'career', 'wealth', 'health', 'love', 'ziwei'];
@@ -96,6 +96,12 @@ export function Page({ title, sub, children }: { title: string; sub?: string; ch
       <div className="page-body">{children}</div>
     </div>
   );
+}
+/** 功能图标（与手机端同一套） */
+export function Icon({ name, size = 20, className }: { name: string; size?: number; className?: string }) {
+  const d = ICONS[name];
+  if (!d) return null;
+  return <svg className={`icon ${className || ''}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 }
 export const Spinner = () => <span className="spinner" role="status" aria-label="加载中" />;
 export function ErrorText({ msg }: { msg?: string }) { return msg ? <p className="error" role="alert">{msg}</p> : null; }

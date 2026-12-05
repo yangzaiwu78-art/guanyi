@@ -54,7 +54,7 @@ export function AlmanacPage() {
   const first = new Date(ym.y, ym.m - 1, 1).getDay();
   const a = day.data;
 
-  const [ev, setEv] = useState('嫁娶');
+  const [ev, setEv] = useState(new URLSearchParams(location.hash.split('?')[1] || '').get('event') || '嫁娶');
   const [who, setWho] = useState<string[]>([]);
   const [zr, setZr] = useState<any>(null);
   const [zErr, setZErr] = useState('');

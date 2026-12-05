@@ -14,6 +14,8 @@ export interface BookStore {
   remove?(id: string): Promise<void>;
 }
 
+const NO_BOOKS = new Set(['haoma']);
+
 export class Library {
   private packs: Map<string, BookPack> | null = null;
   private loading: Promise<Map<string, BookPack>> | null = null;
@@ -76,6 +78,7 @@ export class Library {
    * kind 用来优先推荐对应门类的书（如六爻优先《增删卜易》）。
    */
   async lookup(q: { terms?: string[]; text?: string; kind?: string; limit?: number; perTerm?: number }): Promise<BookHit[]> {
+    if (q.kind && NO_BOOKS.has(q.kind)) return []; // 号码等现代方法没有对应古籍
     const terms = [...new Set([...(q.terms || []).map((t) => (t.includes(':') ? t : toSimplified(t.trim()))), ...(q.text ? findTerms(q.text) : [])])].filter(Boolean).slice(0, 20);
     if (!terms.length) return [];
     const mod = q.kind ? KIND_MODULE[q.kind] : '';

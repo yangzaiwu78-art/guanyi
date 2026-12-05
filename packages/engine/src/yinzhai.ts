@@ -1,0 +1,172 @@
+// 阴宅（墓地）风水：坐山立向、双山五行、以水口定局、十二长生水法、八路黄泉、
+// 年家三煞与岁破、玄空飞星（山星主丁、向星主财）、形峦（龙穴砂水向）核对。
+// 主要依据：三合派（《地理五诀》以「四大水口」定局，龙、穴、砂、水、向五诀）。各派说法不一，仅供参考。
+import { BRANCHES, mod } from './constants';
+import { MOUNTAINS, flyingStars, mountainOf, periodOf, annualStar, STAR_NAMES } from './fengshui';
+
+/** 双山五行：两山一组，配三合局 */
+const SHUANGSHAN: [string, string][] = [['壬', '子'], ['癸', '丑'], ['艮', '寅'], ['甲', '卯'], ['乙', '辰'], ['巽', '巳'], ['丙', '午'], ['丁', '未'], ['坤', '申'], ['庚', '酉'], ['辛', '戌'], ['乾', '亥']];
+/** 双山所属三合五行 */
+const SHUANG_ELEMENT: Record<string, '水' | '火' | '金' | '木'> = {
+  坤: '水', 申: '水', 壬: '水', 子: '水', 乙: '水', 辰: '水',
+  艮: '火', 寅: '火', 丙: '火', 午: '火', 辛: '火', 戌: '火',
+  巽: '金', 巳: '金', 庚: '金', 酉: '金', 癸: '金', 丑: '金',
+  乾: '木', 亥: '木', 甲: '木', 卯: '木', 丁: '木', 未: '木',
+};
+/** 四大水口：水出墓库定局 */
+const KU_JU: Record<string, { ju: '水' | '火' | '金' | '木'; label: string }> = {
+  乙: { ju: '水', label: '乙辰' }, 辰: { ju: '水', label: '乙辰' },
+  辛: { ju: '火', label: '辛戌' }, 戌: { ju: '火', label: '辛戌' },
+  癸: { ju: '金', label: '癸丑' }, 丑: { ju: '金', label: '癸丑' },
+  丁: { ju: '木', label: '丁未' }, 未: { ju: '木', label: '丁未' },
+};
+/** 各局长生所在地支 */
+const CHANGSHENG: Record<string, string> = { 水: '申', 火: '寅', 金: '巳', 木: '亥' };
+export const STAGES12 = ['长生', '沐浴', '冠带', '临官', '帝旺', '衰', '病', '死', '墓', '绝', '胎', '养'] as const;
+const STAGE_NOTE: Record<string, { tone: '吉' | '凶' | '平'; come: string; go: string }> = {
+  长生: { tone: '吉', come: '生方来水，主人丁兴旺、福泽绵长', go: '水破长生，主伤丁、少亡' },
+  沐浴: { tone: '平', come: '沐浴水来，主风流，宜收不宜冲', go: '' },
+  冠带: { tone: '吉', come: '冠带水来，主少年得志、科名', go: '水冲冠带，主女淫男荡、不利功名' },
+  临官: { tone: '吉', come: '临官水来，主出贵、仕途顺利', go: '水破临官，主损才俊' },
+  帝旺: { tone: '吉', come: '帝旺水来，主大富，最为吉利', go: '水破帝旺，主败财伤丁' },
+  衰: { tone: '平', come: '衰方来水，力量平平', go: '水出衰方，可用' },
+  病: { tone: '凶', come: '病方来水，主多病', go: '水出病方，吉' },
+  死: { tone: '凶', come: '死方来水，主不吉', go: '水出死方，吉' },
+  墓: { tone: '平', come: '墓方来水，主滞', go: '水出墓库，正局，大吉' },
+  绝: { tone: '凶', come: '绝方来水，主孤寡', go: '水出绝方，吉' },
+  胎: { tone: '平', come: '胎方来水，主不稳', go: '水出胎方，可用' },
+  养: { tone: '平', come: '养方来水，主平和', go: '' },
+};
+/** 八路黄泉：向上忌某方来去水（庚丁坤上是黄泉，乙丙须防巽水先，甲癸向中忧见艮，辛壬水路怕当乾） */
+const HUANGQUAN: Record<string, string> = { 庚: '坤', 丁: '坤', 乙: '巽', 丙: '巽', 甲: '艮', 癸: '艮', 辛: '乾', 壬: '乾' };
+/** 年家三煞（以年支三合论）：申子辰年煞南，寅午戌年煞北，巳酉丑年煞东，亥卯未年煞西 */
+const SANSHA: Record<string, { dir: string; mountains: string[] }> = {
+  水: { dir: '南方', mountains: ['巳', '丙', '午', '丁', '未'] }, 火: { dir: '北方', mountains: ['亥', '壬', '子', '癸', '丑'] },
+  金: { dir: '东方', mountains: ['寅', '甲', '卯', '乙', '辰'] }, 木: { dir: '西方', mountains: ['申', '庚', '酉', '辛', '戌'] },
+};
+const BRANCH_SANHE: Record<string, '水' | '火' | '金' | '木'> = { 申: '水', 子: '水', 辰: '水', 寅: '火', 午: '火', 戌: '火', 巳: '金', 酉: '金', 丑: '金', 亥: '木', 卯: '木', 未: '木' };
+
+/** 局的十二长生排在二十四山上（双山同宫，阳局顺行） */
+export function stageRing(ju: '水' | '火' | '金' | '木') {
+  const start = BRANCHES.indexOf(CHANGSHENG[ju] as any);
+  const ring: Record<string, (typeof STAGES12)[number]> = {};
+  for (let i = 0; i < 12; i++) {
+    const br = BRANCHES[(start + i) % 12];
+    const pair = SHUANGSHAN.find(([, b]) => b === br)!;
+    ring[pair[0]] = STAGES12[i];
+    ring[pair[1]] = STAGES12[i];
+  }
+  return ring;
+}
+
+/** 形峦核对项（五诀：龙、穴、砂、水、向） */
+export const YIN_FORMS: { key: string; group: '龙' | '穴' | '砂' | '水' | '向'; label: string; good: string; bad: string; ref: string }[] = [
+  { key: 'longBack', group: '龙', label: '穴后有来龙（山脊起伏连绵）', good: '来龙有起伏顿跌，生气有源', bad: '后无来龙或龙脉断折，气无所承', ref: '来龙' },
+  { key: 'shuqi', group: '龙', label: '入首处束气（收窄后再开）', good: '入首束气，结穴有力', bad: '入首臃肿无束气，结穴不真', ref: '束气' },
+  { key: 'kaoshan', group: '穴', label: '背后有靠山', good: '背有靠山，主人丁安稳、有依靠', bad: '背后空旷或凹陷，主后继乏力', ref: '靠山' },
+  { key: 'xuechang', group: '穴', label: '穴场平坦干燥、土质坚实', good: '穴场藏风聚气，土色光润', bad: '穴场潮湿积水或土质松散，忌葬', ref: '穴场' },
+  { key: 'qinglong', group: '砂', label: '左侧（青龙）有护砂', good: '青龙环抱，主男丁与贵人', bad: '青龙低陷或缺，主男丁与长房不利', ref: '青龙砂' },
+  { key: 'baihu', group: '砂', label: '右侧（白虎）有护砂、不高压', good: '白虎驯伏，主女眷与财', bad: '白虎昂头高压或缺，主是非、女眷不安', ref: '白虎砂' },
+  { key: 'anshan', group: '砂', label: '前方有案山、朝山，不逼压', good: '前有案朝，主有贵人相应', bad: '前无案山，气散；或逼压过近，主压抑', ref: '案山' },
+  { key: 'mingtang', group: '水', label: '明堂开阔平正', good: '明堂宽平，主财禄与心胸', bad: '明堂狭窄倾泻，主财来财去', ref: '明堂' },
+  { key: 'shuiwan', group: '水', label: '水流环抱（玉带），不直冲不反弓', good: '水抱有情，主富', bad: '水直冲或反弓，主破财、离乡', ref: '水法' },
+  { key: 'shuikou', group: '水', label: '水口紧密有关锁（去水不直见）', good: '水口关锁，财能聚', bad: '水口直去无关拦，财难留', ref: '水口' },
+  { key: 'noSha', group: '向', label: '周边无尖角、断崖、道路直冲', good: '四周无形煞', bad: '有尖射、直冲等形煞，主伤损', ref: '形煞' },
+];
+
+export interface YinzhaiInput {
+  facingDeg: number;
+  /** 水口（去水方）度数，可选 */
+  waterExitDeg?: number;
+  /** 来水方度数，可选 */
+  waterFromDeg?: number;
+  /** 安葬或修坟年份 */
+  year?: number;
+  /** 形峦核对：key → true（具备）/ false（不具备） */
+  forms?: Record<string, boolean>;
+  /** 亡者出生年（看与安葬年、坐山相冲） */
+  deceasedBirthYear?: number;
+}
+
+export function yinzhai(inp: YinzhaiInput) {
+  const facing = mountainOf(inp.facingDeg);
+  const sitting = mountainOf(inp.facingDeg + 180);
+  const year = inp.year || new Date().getFullYear();
+  const yearBranch = BRANCHES[mod(year - 4, 12)];
+  const findings: { tone: '吉' | '凶' | '平'; aspect: string; text: string; basis: string }[] = [];
+  const steps: { step: string; result: string; basis: string }[] = [];
+  steps.push({ step: '立向', result: `坐${sitting.name}向${facing.name}`, basis: `向首 ${Math.round(inp.facingDeg * 10) / 10}°，${facing.yuan}龙，${facing.yang ? '阳' : '阴'}向` });
+  if (facing.kongwangWarning) findings.push({ tone: '凶', aspect: '分金', text: `向首${facing.kongwangWarning}。阴宅尤忌骑缝出卦，下葬前务必复测分金。`, basis: `偏离山中线 ${facing.offset}°` });
+  const facingEl = SHUANG_ELEMENT[facing.name];
+  steps.push({ step: '双山五行', result: `向属${facingEl}（${SHUANGSHAN.find((p) => p.includes(facing.name))!.join('')}）`, basis: '坤壬乙、申子辰属水；艮丙辛、寅午戌属火；巽庚癸、巳酉丑属金；乾甲丁、亥卯未属木' });
+
+  // 以水口定局
+  let ju: '水' | '火' | '金' | '木' | undefined, exit: ReturnType<typeof mountainOf> | undefined;
+  let ring: Record<string, string> | undefined;
+  if (inp.waterExitDeg !== undefined && Number.isFinite(inp.waterExitDeg)) {
+    exit = mountainOf(inp.waterExitDeg);
+    const k = KU_JU[exit.name];
+    if (k) {
+      ju = k.ju;
+      steps.push({ step: '水口定局', result: `水出${k.label}，为${ju}局`, basis: '四大水口：水出乙辰为水局，辛戌为火局，癸丑为金局，丁未为木局' });
+      findings.push({ tone: '吉', aspect: '水口', text: `去水出${k.label}墓库，四大局之正水口，收水合法。`, basis: '《地理五诀》以四大水口定局' });
+    } else {
+      ju = SHUANG_ELEMENT[exit.name];
+      steps.push({ step: '水口定局', result: `水出${exit.name}（不在四库），暂按双山五行作${ju}局参考`, basis: '水口不在辰戌丑未四库，三合派视为不正之水口' });
+      findings.push({ tone: '平', aspect: '水口', text: `去水出${exit.name}，不在四大墓库，宜细察水口是否另有关锁，或调整立向。`, basis: '四大水口定局' });
+    }
+    ring = stageRing(ju);
+    const fs = ring[facing.name];
+    const goodFacing = ['长生', '帝旺', '墓', '养', '临官', '冠带'].includes(fs);
+    steps.push({ step: '向上论长生', result: `以${ju}局论，向在${fs}位`, basis: `${ju}局长生在${CHANGSHENG[ju]}，双山同宫顺排十二长生` });
+    findings.push({ tone: goodFacing ? '吉' : ['死', '绝', '病'].includes(fs) ? '凶' : '平', aspect: '向与局', text: goodFacing ? `向在${fs}位，与水口配合有情。` : `向在${fs}位，与水口不甚相合，宜请专业人士按十二水法复核或调向。`, basis: '三合水法：向宜立生、旺、墓、养等吉位，避死绝' });
+    const es = ring[exit.name];
+    const goNote = STAGE_NOTE[es]?.go;
+    if (goNote) findings.push({ tone: ['墓', '绝', '病', '死', '衰', '胎'].includes(es) ? '吉' : '凶', aspect: '去水', text: `去水在${es}方：${goNote}。`, basis: '水宜去衰、病、死、墓、绝方，忌冲破生、旺、官、带' });
+  }
+  if (inp.waterFromDeg !== undefined && Number.isFinite(inp.waterFromDeg)) {
+    const from = mountainOf(inp.waterFromDeg);
+    if (ring) {
+      const st = ring[from.name];
+      const n = STAGE_NOTE[st];
+      findings.push({ tone: n.tone, aspect: '来水', text: `来水自${from.name}方（${st}）：${n.come}。`, basis: '水宜从生、旺、官、带方来' });
+    } else findings.push({ tone: '平', aspect: '来水', text: `来水自${from.name}方。补充水口方位后可按十二长生判断来水吉凶。`, basis: '十二长生水法需先定局' });
+    const hq = HUANGQUAN[facing.name];
+    if (hq && from.name === hq) findings.push({ tone: '凶', aspect: '黄泉', text: `${facing.name}向见${hq}方来水，犯八路黄泉。`, basis: '庚丁坤上是黄泉，乙丙须防巽水先，甲癸向中忧见艮，辛壬水路怕当乾' });
+  }
+  const hq = HUANGQUAN[facing.name];
+  if (hq) findings.push({ tone: '平', aspect: '黄泉', text: `${facing.name}向须防${hq}方来去水（八路黄泉），${hq}方宜高不宜低、不宜有水路。`, basis: '八路黄泉诀' });
+
+  // 玄空飞星：阴宅看山星主丁、向星主财
+  const period = periodOf(year);
+  const fs = flyingStars(inp.facingDeg + 180, period, year);
+  steps.push({ step: '玄空飞星', result: `${fs.periodName}，${fs.pattern}`, basis: '阴宅以下葬之年定元运；山星管人丁，向星管财禄' });
+  if (/旺山旺向|双星到向/.test(fs.pattern)) findings.push({ tone: '吉', aspect: '飞星', text: `${fs.pattern}，丁财两旺之局。`, basis: fs.note });
+  else if (/上山下水/.test(fs.pattern)) findings.push({ tone: '凶', aspect: '飞星', text: '上山下水：旺山星落向方、旺向星落坐方，宜「山上龙神不下水」，坐后见水、向前见山者尤忌。', basis: fs.note });
+
+  // 年家三煞、岁破、五黄
+  const ss = SANSHA[BRANCH_SANHE[yearBranch]];
+  const poBranch = BRANCHES[(BRANCHES.indexOf(yearBranch as any) + 6) % 12];
+  if (ss.mountains.includes(sitting.name)) findings.push({ tone: '凶', aspect: '三煞', text: `${year}年三煞在${ss.dir}，坐${sitting.name}山正犯三煞，忌当年下葬、动土修坟。`, basis: '年家三煞：申子辰年煞南，寅午戌年煞北，巳酉丑年煞东，亥卯未年煞西' });
+  if (sitting.name === poBranch) findings.push({ tone: '凶', aspect: '岁破', text: `${year}年岁破在${poBranch}，坐山犯岁破，忌当年安葬。`, basis: '太岁对冲之方为岁破' });
+  const y5 = fs.chart.find((c) => c.annual === 5);
+  if (y5 && y5.palace === sitting.palace) findings.push({ tone: '凶', aspect: '五黄', text: `${year}年五黄到坐山（${y5.direction}），动土修造宜避开。`, basis: '流年五黄所到之方忌动土' });
+  steps.push({ step: '年家吉凶', result: `${year}年（${yearBranch}年）三煞在${ss.dir}，岁破在${poBranch}，${STAR_NAMES[annualStar(year)]}入中`, basis: '修坟、安葬看坐山' });
+  if (inp.deceasedBirthYear) {
+    const db = BRANCHES[mod(inp.deceasedBirthYear - 4, 12)];
+    const chong = BRANCHES[(BRANCHES.indexOf(db as any) + 6) % 12];
+    if (chong === yearBranch) findings.push({ tone: '凶', aspect: '亡命', text: `亡者属${db}，${year}年（${yearBranch}）冲亡命，当年安葬宜另择年或以日课化解。`, basis: '亡命与年支相冲' });
+    if (chong === sitting.name) findings.push({ tone: '凶', aspect: '坐山冲命', text: `坐${sitting.name}山冲亡者${db}命，宜调整坐向或请专业人士复核。`, basis: '坐山与亡命地支相冲' });
+  }
+
+  // 形峦
+  for (const f of YIN_FORMS) {
+    const v = inp.forms?.[f.key];
+    if (v === undefined) continue;
+    findings.push({ tone: v ? '吉' : '凶', aspect: `${f.group}·${f.ref}`, text: v ? f.good : f.bad, basis: f.label });
+  }
+  const formsChecked = YIN_FORMS.filter((f) => inp.forms?.[f.key] !== undefined).length;
+  steps.push({ step: '形峦五诀', result: formsChecked ? `已核对 ${formsChecked} 项` : '未填写', basis: '龙要真、穴要的、砂要秀、水要抱、向要吉' });
+
+  return { kind: 'yin' as const, facingDeg: inp.facingDeg, facing, sitting, year, ju, waterExit: exit ? exit.name : undefined, ring, flyingStars: fs, steps, findings, mountains: MOUNTAINS };
+}

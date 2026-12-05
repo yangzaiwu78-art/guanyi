@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
-import { AppProvider, Spinner, useApp, useRoute } from './lib';
+import { AppProvider, Icon, Spinner, useApp, useRoute } from './lib';
 import { HomePage } from './pages/home';
 
 // 各页面按需加载：首页只下载首页需要的代码，其余页面第一次打开时再下载
@@ -19,18 +19,20 @@ const CompassPage = React.lazy(() => import('./pages/compass').then((x) => ({ de
 const ShishiPage = React.lazy(() => import('./pages/shishi').then((x) => ({ default: x.ShishiPage })));
 const ZiweiPage = React.lazy(() => import('./pages/ziwei').then((x) => ({ default: x.ZiweiPage })));
 const XuetangPage = React.lazy(() => import('./pages/xuetang').then((x) => ({ default: x.XuetangPage })));
+const YinzhaiPage = React.lazy(() => import('./pages/yinzhai').then((x) => ({ default: x.YinzhaiPage })));
+const HaomaPage = React.lazy(() => import('./pages/haoma').then((x) => ({ default: x.HaomaPage })));
 const BooksPage = React.lazy(() => import('./books').then((x) => ({ default: x.BooksPage })));
 const MePage = React.lazy(() => import('./pages/me').then((x) => ({ default: x.MePage })));
 const ResetPage = React.lazy(() => import('./pages/me').then((x) => ({ default: x.ResetPage })));
 
-const NAV: { group: string; items: [string, string][] }[] = [
-  { group: '', items: [['/', '今日']] },
-  { group: '命理', items: [['/bazi', '八字命盘'], ['/ziwei', '紫微斗数'], ['/hehun', '合婚 · 配对'], ['/naming', '起名改名']] },
-  { group: '易经', items: [['/divine', '六爻 · 梅花'], ['/shishi', '奇门 · 六壬'], ['/xuetang', '易学学堂'], ['/books', '典籍书房']] },
-  { group: '堪舆与相学', items: [['/luopan', '风水罗盘'], ['/fengshui', '风水看图'], ['/xiang', '手相面相']] },
-  { group: '工具', items: [['/almanac', '黄历择日'], ['/profiles', '命主档案'], ['/records', '我的记录']] },
+const NAV: { group: string; items: [string, string, string][] }[] = [
+  { group: '', items: [['/', '今日', 'today']] },
+  { group: '命理', items: [['/bazi', '八字命盘', 'bazi'], ['/ziwei', '紫微斗数', 'ziwei'], ['/hehun', '合婚 · 配对', 'hehun'], ['/naming', '起名改名', 'naming'], ['/haoma', '号码吉凶', 'haoma']] },
+  { group: '易经', items: [['/divine', '六爻 · 梅花', 'divine'], ['/shishi', '奇门 · 六壬', 'shishi'], ['/xuetang', '易学学堂', 'xuetang'], ['/books', '典籍书房', 'books']] },
+  { group: '堪舆与相学', items: [['/luopan', '风水罗盘', 'luopan'], ['/fengshui', '阳宅风水', 'yangzhai'], ['/yinzhai', '阴宅风水', 'yinzhai'], ['/xiang', '手相面相', 'xiang']] },
+  { group: '工具', items: [['/almanac', '黄历择日', 'almanac'], ['/profiles', '命主档案', 'profiles'], ['/records', '我的记录', 'records']] },
 ];
-const TABS: [string, string, string][] = [['/', '今', '今日'], ['/bazi', '命', '命盘'], ['/divine', '卜', '占卜'], ['/almanac', '历', '黄历'], ['/me', '我', '我的']];
+const TABS: [string, string, string][] = [['/', 'today', '今日'], ['/bazi', 'bazi', '命盘'], ['/divine', 'divine', '占卜'], ['/almanac', 'almanac', '黄历'], ['/me', 'me', '我的']];
 
 function Shell() {
   const { path } = useRoute();
@@ -57,6 +59,8 @@ function Shell() {
       case '/ziwei': return <ZiweiPage />;
       case '/xuetang': return <XuetangPage />;
       case '/books': return <BooksPage />;
+      case '/yinzhai': return <YinzhaiPage />;
+      case '/haoma': return <HaomaPage />;
       default: return <p>{t('页面不存在')}</p>;
     }
   })();
@@ -72,7 +76,7 @@ function Shell() {
           {NAV.map((g) => (
             <React.Fragment key={g.group}>
               {g.group && <div className="group">{t(g.group)}</div>}
-              {g.items.map(([href, label]) => <a key={href} href={`#${href}`} aria-current={top === href ? 'page' : undefined}>{t(label)}</a>)}
+              {g.items.map(([href, label, icon]) => <a key={href} href={`#${href}`} aria-current={top === href ? 'page' : undefined}><Icon name={icon} size={17} />{t(label)}</a>)}
             </React.Fragment>
           ))}
           <div className="group">{t('账户')}</div>
@@ -86,7 +90,7 @@ function Shell() {
         <p className="disclaimer">{config?.disclaimer ? t(config.disclaimer) : ''}{config?.modelDisclosure ? ` ${config.modelDisclosure}` : ''}</p>
       </main>
       <nav className="tabbar" aria-label={t('底部导航')}>
-        {TABS.map(([href, g, label]) => <a key={href} href={`#${href}`} aria-current={top === href ? 'page' : undefined}><span className="glyph">{g}</span>{t(label)}</a>)}
+        {TABS.map(([href, g, label]) => <a key={href} href={`#${href}`} aria-current={top === href ? 'page' : undefined}><Icon name={g} size={22} className="glyph" />{t(label)}</a>)}
       </nav>
     </div>
   );

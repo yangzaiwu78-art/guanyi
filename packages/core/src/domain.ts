@@ -1,7 +1,7 @@
 // 业务逻辑（服务器与手机本机模式共用）：参数校验、排盘、起卦、合婚、起名、风水、择日、AI 上下文。
 // 数据读写通过 Dal 接口注入：服务器用数据库，手机用本机存储。
 import {
-  almanac, analyzeBazi, bazhai, controls, BRANCHES, castCoins, CHAR_MAP, computeBazi, computeLiuren, computeLiuyao, computeQimen, computeZiwei, dailyFortune,
+  almanac, analyzeBazi, analyzeNumber, bazhai, controls, luckyDigits, suggestTails, yinzhai, YIN_FORMS, BRANCHES, castCoins, CHAR_MAP, computeBazi, computeLiuren, computeLiuyao, computeQimen, computeZiwei, dailyFortune,
   evaluateName, flyingStars, generateBrandNames, generateNames, guaYearOf, hehun, INDUSTRY_ELEMENT, interpretFeatures, jdnFromLunar, jdnFromYmd, lifeCurve,
   lifeGua, liunian, liuyue, lunarFromJdn, meihuaByNumbers, meihuaByTime, periodOf, qimenAdvice, QIMEN_TOPICS, QUESTION_CATEGORIES, selectDays, solarTermsOfYear,
   suggestEnglishNames, ymdFromJdn, ZERI_EVENTS, type BaziAnalysis, type BaziChart, type BirthInput, type PairMode,
@@ -99,6 +99,8 @@ export function slimChart(c: BaziChart) {
 /** 吉凶一览、推演过程与规避方案（按需计算，旧记录也能用） */
 export function insightOf(kind: string, result: any): Insight | undefined {
   try {
+    if (kind === 'yinzhai') return yinzhaiInsight(result);
+    if (kind === 'haoma') return haomaInsight(result);
     if (kind === 'liuyao' && result.judgement) return liuyaoInsight(result);
     if (kind === 'meihua') return meihuaInsight(result);
     if (kind === 'hehun') return hehunInsight(result);
@@ -164,7 +166,7 @@ export function wealthProfile(chart: BaziChart, an: BaziAnalysis, fromYear: numb
 // ---------------- AI 上下文 ----------------
 /** 以档案为对象（而非记录）的解读类型 */
 export const PROFILE_KINDS = ['bazi', 'liunian', 'daily', 'career', 'wealth', 'health', 'love', 'ziwei'];
-export const READING_KINDS = ['bazi', 'liunian', 'daily', 'career', 'wealth', 'health', 'love', 'ziwei', 'liuyao', 'meihua', 'hehun', 'naming', 'fengshui', 'xiangxue', 'qimen', 'liuren'];
+export const READING_KINDS = ['bazi', 'liunian', 'daily', 'career', 'wealth', 'health', 'love', 'ziwei', 'liuyao', 'meihua', 'hehun', 'naming', 'fengshui', 'yinzhai', 'haoma', 'xiangxue', 'qimen', 'liuren'];
 
 /** 为 AI 构建上下文（只给模型需要的字段，控制长度） */
 export function buildReadingContext(dal: Dal, kind: string, ref: { recordId?: string; profileId?: string; year?: number; date?: string }) {
@@ -394,6 +396,102 @@ export function xiangxueReq(body: any): NewRecord {
   const result = interpretFeatures(kind, body.features || {}, body.age ? Number(body.age) : undefined);
   if (!result.items.length) throw new AppError(400, '请至少确认一项特征');
   return { kind: 'xiangxue', title: kind === 'palm' ? '手相分析' : '面相分析', input: { kind, features: body.features, age: body.age }, result, profileId: body.profileId };
+}
+
+// ---------------- 阴宅 ----------------
+const YIN_ACTIONS: Record<string, { risk: string; actions: string[]; avoid?: string[] }> = {
+  分金: { risk: '向首接近空亡线', actions: ['下葬前用罗盘在穴前、穴后各测一次，取平均', '偏离山中线超过 6° 时调整至本山正中（避开骑缝）', '请地师以分金复核后再定穴'], avoid: ['骑线出卦'] },
+  向与局: { risk: '向与水口不配', actions: ['按水口所定之局，改立生、旺、墓、养等吉向', '若地形无法改向，可用人工砂水调整来去水路'], avoid: ['立死、绝、病位之向'] },
+  去水: { risk: '去水冲破生旺', actions: ['修整排水沟，使水从墓库、绝方流出', '在破口处培土植树作关锁'], avoid: ['水从长生、帝旺、临官方直去'] },
+  来水: { risk: '来水方位不吉', actions: ['引水改从生旺方入堂，或以矮墙、植被遮挡不吉来水'], avoid: ['病、死、绝方来水直冲穴前'] },
+  黄泉: { risk: '犯八路黄泉', actions: ['黄泉方填高、植树，不开水路、不设排水口'], avoid: ['黄泉方来水或去水'] },
+  飞星: { risk: '上山下水', actions: ['坐后宜实（有山）、向前宜虚（有水），如反之可人工堆土或开池调整', '或改变下葬年份以换元运'], avoid: ['坐后见水、向前见高山逼压'] },
+  三煞: { risk: '当年三煞', actions: ['改年安葬，或暂厝后择吉年迁葬', '必须当年进行时，以日课制煞（请择日师）'], avoid: ['当年在坐山动土'] },
+  岁破: { risk: '当年岁破', actions: ['改年安葬'], avoid: ['岁破年动土修坟'] },
+  五黄: { risk: '五黄到坐山', actions: ['当年不在坐山方动土；必须动工时择五黄退位之月'], avoid: ['五黄方大兴土木'] },
+  亡命: { risk: '年冲亡命', actions: ['改年安葬，或择日课合亡命化冲'], avoid: [] },
+  坐山冲命: { risk: '坐山冲亡命', actions: ['请地师调整坐向，或以日课化解'], avoid: [] },
+};
+export function yinzhaiInsight(r: any): Insight {
+  const good = r.findings.filter((f: any) => f.tone === '吉').map((f: any) => ({ aspect: f.aspect, text: f.text, basis: f.basis }));
+  const bad = r.findings.filter((f: any) => f.tone === '凶').map((f: any) => ({ aspect: f.aspect, text: f.text, basis: f.basis }));
+  const plan = r.findings.filter((f: any) => f.tone === '凶').map((f: any, i: number) => {
+    const key = String(f.aspect).split('·')[0];
+    const a = YIN_ACTIONS[key] || YIN_ACTIONS[f.aspect];
+    const form = YIN_FORMS.find((x) => f.aspect.endsWith(x.ref));
+    return {
+      key: `yin${i}`, risk: a?.risk || `${f.aspect}不足`, severity: /三煞|岁破|黄泉|分金|上山下水/.test(f.aspect + f.text) ? '高' as const : '中' as const, why: `${f.text}（${f.basis}）`,
+      actions: a?.actions || (form ? [`${form.group}不足：可通过培土、植树、筑墙、修整水路等方式补救（${form.good}）`, '请专业地师现场复核'] : ['请专业地师现场复核']),
+      ...(a?.avoid?.length ? { avoid: a.avoid } : {}),
+    };
+  });
+  return {
+    derivation: r.steps, good, bad, plan,
+    general: ['阴宅以「龙真、穴的、砂秀、水抱、向吉」为要，形峦为体、理气为用。', '下葬日课另择：在「黄历择日」选「安葬」，并加入主事孝子的档案。', '修坟、立碑同样看当年三煞、岁破与五黄。'],
+    summary: `有利 ${good.length} 项，不利 ${bad.length} 项${r.ju ? `；${r.ju}局` : ''}。`,
+  };
+}
+export function yinzhaiReq(dal: Dal, body: any): NewRecord {
+  const facingDeg = num(body.facingDeg, '请填写向首度数（0–360）', 0, 360);
+  const opt = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : num(v, '方位度数应在 0–360 之间', 0, 360));
+  const forms: Record<string, boolean> = {};
+  for (const f of YIN_FORMS) if (typeof body.forms?.[f.key] === 'boolean') forms[f.key] = body.forms[f.key];
+  let deceasedBirthYear = body.deceasedBirthYear ? num(body.deceasedBirthYear, '亡者出生年份无效', 1850, 2100) : undefined;
+  if (!deceasedBirthYear && body.profileId) { const b = dal.birthOf(body.profileId); deceasedBirthYear = b.year; }
+  const year = body.year ? num(body.year, '年份无效', 1901, 2099) : todayCN().y;
+  const r = yinzhai({ facingDeg, waterExitDeg: opt(body.waterExitDeg), waterFromDeg: opt(body.waterFromDeg), year, forms, deceasedBirthYear });
+  const result = { ...r, notes: String(body.notes || '').slice(0, 500), name: String(body.name || '').slice(0, 30), deceasedBirthYear };
+  return { kind: 'yinzhai', title: body.name ? `${String(body.name).slice(0, 20)} 坐${r.sitting.name}向${r.facing.name}` : `阴宅 坐${r.sitting.name}向${r.facing.name}`, input: { facingDeg, year, waterExitDeg: body.waterExitDeg, waterFromDeg: body.waterFromDeg }, result, profileId: body.profileId };
+}
+export const yinForms = () => YIN_FORMS;
+
+// ---------------- 号码 ----------------
+function favOf(dal: Dal, profileId?: string) {
+  if (!profileId) return undefined;
+  const { analysis } = fullBazi(dal.birthOf(profileId));
+  return { yong: analysis.yongshen.yong, xi: analysis.yongshen.xi, ji: analysis.yongshen.ji, summary: analysis.yongshen.summary, name: dal.profileName(profileId) };
+}
+export function haomaReq(dal: Dal, body: any): NewRecord {
+  const kind = body.kind === 'plate' ? 'plate' : 'phone';
+  const number = need(String(body.number || '').trim(), kind === 'phone' ? '请输入手机号码' : '请输入车牌号').slice(0, 30);
+  const fav = favOf(dal, body.profileId);
+  let analysis;
+  try { analysis = analyzeNumber(number, { kind, yong: fav?.yong as any, xi: fav?.xi as any, ji: fav?.ji as any }); } catch (e) { throw new AppError(400, (e as Error).message); }
+  const result = { ...analysis, owner: fav ? { name: fav.name, summary: fav.summary, yong: fav.yong, xi: fav.xi, ji: fav.ji, lucky: luckyDigits([...fav.yong, ...fav.xi] as any), unlucky: luckyDigits(fav.ji as any) } : undefined };
+  return { kind: 'haoma', title: `${kind === 'phone' ? '手机号' : '车牌'} ${number}`, input: { kind, number }, result, profileId: body.profileId };
+}
+/** 选号：比较多个候选号码，或按喜用推荐尾号 */
+export function haomaPick(dal: Dal, body: any) {
+  const kind = body.kind === 'plate' ? 'plate' : 'phone';
+  const fav = favOf(dal, body.profileId);
+  const list: string[] = (Array.isArray(body.candidates) ? body.candidates : String(body.candidates || '').split(/[\s,，;；]+/)).map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 50);
+  const ranked = list.map((n) => { try { const a = analyzeNumber(n, { kind, yong: fav?.yong as any, xi: fav?.xi as any, ji: fav?.ji as any }); return { number: n, score: a.score, level: a.level, tail: a.tail.pair?.star || '', stars: a.pairs.map((p) => p.star) }; } catch (e) { return { number: n, error: (e as Error).message, score: -1 }; } }).sort((a, b) => b.score - a.score);
+  const tails = suggestTails({ length: Math.min(5, Math.max(2, Number(body.tailLength) || (kind === 'phone' ? 4 : 3))), yong: fav?.yong as any, xi: fav?.xi as any, ji: fav?.ji as any, prefix: String(body.prefix || ''), avoid4: body.avoid4 !== false, count: 12 });
+  return { kind, owner: fav ? { name: fav.name, summary: fav.summary, lucky: luckyDigits([...fav.yong, ...fav.xi] as any), unlucky: luckyDigits(fav.ji as any) } : undefined, ranked, tails };
+}
+export function haomaInsight(r: any): Insight {
+  const good = r.findings.filter((f: any) => f.tone === '吉').map((f: any) => ({ aspect: f.aspect, text: f.text, basis: f.basis }));
+  const bad = r.findings.filter((f: any) => f.tone === '凶').map((f: any) => ({ aspect: f.aspect, text: f.text, basis: f.basis }));
+  const plan: Insight['plan'] = [];
+  if (bad.length) plan.push({
+    key: 'haoma', risk: r.kind === 'phone' ? '号码磁场或五行不利' : '车牌数字不利', severity: r.score < 50 ? '高' : '中', why: bad.map((b: any) => b.text).join(' '),
+    actions: r.kind === 'phone'
+      ? ['能换号时：用「选号」按喜用推荐尾号挑选新号码', '不便换号：可办一个吉号作副号，用于工作与收款', r.owner ? `日常多用喜用五行数字（${(r.owner.lucky || []).join('、')}）` : '先选择命主档案，结合八字喜用再判断']
+      : ['可选号时：用「选号」比较候选车牌，优先尾数为喜用五行', '已上牌：不必强求更换，行车以安全驾驶为本'],
+    avoid: r.owner?.unlucky?.length ? [`尾数忌用 ${r.owner.unlucky.join('、')}`] : undefined,
+  });
+  return {
+    derivation: [
+      { step: '取数字', result: r.digits, basis: r.kind === 'phone' ? '手机号去掉国家区号；磁场主要看号段之后的八位' : '车牌只取数字部分' },
+      { step: '数字磁场', result: r.pairs.map((p: any) => `${p.pair}${p.star}`).join(' ') || '无', basis: '洛书数配后天八卦，两两相邻按八宅游年定生气、天医、延年、伏位、绝命、五鬼、六煞、祸害；0 隐、5 显' },
+      ...(r.fav ? [{ step: '五行喜忌', result: `喜用 ${r.fav.good}，忌 ${r.fav.bad}，尾数属${r.fav.tailElement}（${r.fav.tailFav}）`, basis: '河图数五行与命主喜用神比对，越靠后的数字权重越高' }] : []),
+      { step: '81 数理', result: `余 ${r.shuli.value}，${r.shuli.luck}`, basis: '尾四位 ÷ 80 取余' },
+      { step: '综合评分', result: `${r.score} 分，${r.level}`, basis: '磁场（尾部加倍）＋五行喜忌＋数理' },
+    ],
+    good, bad, plan,
+    general: ['号码吉凶为民间与现代数字能量学说法，仅供参考，命运更多取决于自身行动。'],
+    summary: `${r.level}（${r.score} 分），有利 ${good.length} 项，不利 ${bad.length} 项。`,
+  };
 }
 
 /** 从模型输出中提取 JSON（用于看图识别） */

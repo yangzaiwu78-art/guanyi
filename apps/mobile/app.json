@@ -18,7 +18,8 @@
         "UIViewControllerBasedStatusBarAppearance": false,
         "ITSAppUsesNonExemptEncryption": false
       },
-      "requireFullScreen": false
+      "requireFullScreen": false,
+      "icon": "./assets/icon.png"
     },
     "android": {
       "package": "com.example.guanyi",
@@ -26,7 +27,11 @@
         "CAMERA",
         "ACCESS_COARSE_LOCATION"
       ],
-      "softwareKeyboardLayoutMode": "resize"
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1f2a33"
+      }
     },
     "plugins": [
       [
@@ -47,7 +52,8 @@
       [
         "expo-notifications",
         {
-          "color": "#2e5e6e"
+          "color": "#2e5e6e",
+          "icon": "./assets/notification-icon.png"
         }
       ],
       [
@@ -68,6 +74,15 @@
       "translucent": true,
       "backgroundColor": "#00000000"
     },
-    "backgroundColor": "#eef1f0"
+    "backgroundColor": "#eef1f0",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#eef1f0"
+    },
+    "web": {
+      "favicon": "./assets/icon.png"
+    }
   }
 }
