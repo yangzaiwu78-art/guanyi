@@ -155,5 +155,7 @@ export function splitBook(b: BookFile): { pack: BookPack; chapters: BookChapter[
 /** 校验导入的书文件 */
 export function validateBookFile(x: any): BookFile {
   if (x?.format !== 'guanyi-book' || !x.meta?.id || !x.meta?.title || !Array.isArray(x.chapters) || !x.chapters.length) throw new AppError(400, '不是有效的书籍文件');
+  if (!/^[\w-]{1,64}$/.test(String(x.meta.id))) throw new AppError(400, '书籍文件的编号无效');
+  if (!x.toc || !x.index) Object.assign(x, { toc: x.chapters.map((c: any) => ({ n: c.n, title: c.title, volume: c.volume })), index: x.index || {} });
   return x as BookFile;
 }

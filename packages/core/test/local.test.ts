@@ -265,3 +265,44 @@ test('号码吉凶与选号、阴宅分析（本机）', async () => {
   // 推演条目能找到《地理五诀》等风水书（本机无书时为空数组，不报错）
   assert.ok(Array.isArray(await b.post('/api/books/refs', { kind: 'yinzhai', items: ['水出乙辰'] })));
 });
+
+test('本机模式繁体：排盘结果转繁体，用户输入的称呼和问题不转', async () => {
+  let lang: any = 'zh-Hant';
+  const b = createLocalBackend({ storage: memKV(), getLang: () => lang });
+  const p = await b.post('/api/profiles', { name: '张三丰', relation: '本人', gender: 'male', birth: BIRTH });
+  assert.equal(p.name, '张三丰');
+  const bz = await b.get(`/api/profiles/${p.id}/bazi?year=2026`);
+  assert.equal(bz.chart.pillars[0].label, '年柱');
+  assert.ok(JSON.stringify(bz.insight).includes('財') || JSON.stringify(bz.insight).includes('運'));
+  const ly = await b.post('/api/liuyao', { question: '换工作吗', values: [7, 8, 9, 7, 6, 8] });
+  assert.equal(ly.result.question, '换工作吗');
+  lang = 'zh-Hans';
+  assert.ok(!JSON.stringify(await b.get(`/api/profiles/${p.id}/bazi?year=2026`)).includes('運'));
+});
+
+test('本机模式：出生时间校验、过往事件推定时辰、趋吉避凶要点、离线命书含行事日历', async () => {
+  const b = createLocalBackend({ storage: memKV(), getLang: () => 'zh-Hans' });
+  const p = await b.post('/api/profiles', { name: '本人', gender: 'male', birth: BIRTH });
+  const s = await b.get(`/api/profiles/${p.id}/sensitivity`);
+  assert.ok(Array.isArray(s.items) && Array.isArray(s.notes));
+  const ev = await b.get('/api/rectify/events');
+  assert.ok(ev.length >= 8 && ev[0].key && ev[0].label);
+  const r = await b.post(`/api/profiles/${p.id}/rectify`, { events: [{ year: 2012, type: 'marriage' }, { year: 2015, type: 'child' }, { year: 2020, type: 'move' }] });
+  assert.ok(r.candidates.length >= 12 && r.conclusion);
+  const bz = await b.get(`/api/profiles/${p.id}/bazi`);
+  assert.ok(bz.remedy && bz.remedy.goodMonths.length && bz.remedy.use.directions.length);
+  assert.ok(bz.insight.plan.some((x: any) => x.key === 'year-guide'));
+  const rd = await collect(b, '/api/ai/reading', { kind: 'bazi', profileId: p.id });
+  assert.ok(rd.text.includes('行事日历'), rd.text.slice(-400));
+});
+
+test('本机模式阴宅照片：没设看图模型时提示设置，照片仍可按方位保存进记录', async () => {
+  const b = createLocalBackend({ storage: memKV(), getLang: () => 'zh-Hans' });
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/58BAwAI/AL+p9alswAAAABJRU5ErkJggg==';
+  const a = await b.post('/api/assets', { purpose: 'grave', dataUrl: png });
+  await assert.rejects(b.post('/api/yinzhai/vision', { facingDeg: 0, photos: [{ assetId: a.id, slot: 'back', deg: 180 }] }), /看图模型/);
+  const r = await b.post('/api/yinzhai', { facingDeg: 0, photos: [{ slot: 'back', deg: 180, thumb: png }, { slot: 'waterFrom', deg: 300 }] });
+  assert.equal(r.result.photos.length, 2);
+  assert.equal(r.result.photos[0].role, '后方（坐山）');
+  assert.ok(r.result.steps.some((s: any) => s.step === '实景照片'));
+});

@@ -1,7 +1,7 @@
 // 六爻纳甲：起卦、装卦（纳甲、六亲、世应、六神、旬空、月建日辰、动变、伏神）
 import { BRANCHES, BRANCH_ELEMENT, STEMS, branchRelations, controlledBy, controls, elementRelation, ganzhiName, generatedBy, generates, mod, type Element } from './constants';
 import { TRIGRAMS, hexagramByLines, type Hexagram } from './hexagrams';
-import { dayGanzhiIndex, hourBranchOf, jdnFromYmd, monthInfoAt, monthStem, yearGanzhiIndexAt } from './calendar';
+import { dayGanzhiIndex, hourBranchOf, jdnFromYmd, monthInfoAt, monthStem, yearGanzhiIndexAt, ymdFromJdn } from './calendar';
 import { utcToWall } from './time';
 
 /** 纳甲：每卦内三爻、外三爻的地支（自下而上）与天干 */
@@ -50,7 +50,7 @@ export interface LiuyaoResult {
   judgement: LiuyaoJudgement;
 }
 export interface JudgePoint { title: string; text: string; tone: 'good' | 'bad' | 'neutral' }
-export interface LiuyaoJudgement { score: number; verdict: '吉' | '小吉' | '平' | '偏忧' | '凶'; summary: string; points: JudgePoint[]; yingqi: string; special: string[] }
+export interface LiuyaoJudgement { score: number; verdict: '吉' | '小吉' | '平' | '偏忧' | '凶'; summary: string; points: JudgePoint[]; yingqi: string; special: string[]; yingqiDates?: { label: string; date: string }[] }
 
 function najiaOf(hex: Hexagram) {
   const lo = TRIGRAMS[hex.lower].name, up = TRIGRAMS[hex.upper].name;
@@ -171,6 +171,16 @@ export function computeLiuyao(inp: LiuyaoInput): LiuyaoResult {
   const yongNote = yq === '世爻' ? cat.note : positions.length ? `${cat.note}；${yq}在第${positions.join('、')}爻` : fuPos.length ? `${cat.note}；${yq}不上卦，伏于第${fuPos.join('、')}爻之下` : cat.note;
 
   const judgement = judgeLiuyao(lines, yq, positions, fuPos, monthB, dayB, kong, main.shi, main.ying);
+  // 应期落到具体日期：起卦日之后第一个对应地支日
+  const dates: { label: string; date: string }[] = [];
+  for (const m of judgement.yingqi.matchAll(/([子丑寅卯辰巳午未申酉戌亥])日/g)) {
+    const b = BRANCHES.indexOf(m[1] as (typeof BRANCHES)[number]);
+    const off = mod(b - dayB, 12) || 12;
+    const d = ymdFromJdn(jdn + off);
+    const date = `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+    if (!dates.some((x) => x.date === date)) dates.push({ label: `${m[1]}日`, date });
+  }
+  judgement.yingqiDates = dates.sort((a, b) => a.date.localeCompare(b.date));
   return {
     judgement,
     question: inp.question || '', category: inp.category || '其他', method: inp.method || '铜钱摇卦',
@@ -188,6 +198,11 @@ export function computeLiuyao(inp: LiuyaoInput): LiuyaoResult {
 const BI = (name: string) => BRANCHES.indexOf(name as (typeof BRANCHES)[number]);
 const CHONG_OF = (b: number) => (b + 6) % 12;
 const LIUHE_OF = (b: number) => mod(1 - b, 12); // 子丑、寅亥、卯戌、辰酉、巳申、午未
+
+const CHANGSHENG_OF: Record<string, number> = { 木: 11, 火: 2, 土: 8, 金: 5, 水: 8 }; // 水土同宫长生在申
+const STAGES = ['长生', '沐浴', '冠带', '临官', '帝旺', '衰', '病', '死', '墓', '绝', '胎', '养'];
+/** 五行在某地支的十二长生（阳顺排，六爻以五行论） */
+const STAGE_AT = (e: Element, b: number) => STAGES[mod(b - CHANGSHENG_OF[e], 12)];
 
 function judgeLiuyao(lines: YaoLine[], yq: Liuqin | '世爻', positions: number[], fuPos: number[], monthB: number, dayB: number, kong: number[], shi: number, ying: number): LiuyaoJudgement {
   const points: JudgePoint[] = [];
@@ -239,6 +254,11 @@ function judgeLiuyao(lines: YaoLine[], yq: Liuqin | '世爻', positions: number[
   if (dayChong) score += wang && !monthPo ? 4 : -10;
   const strong = !monthPo && (wang || dayHelp) && !(dayChong && !wang);
   points.push({ title: '用神旺衰', text: st + `。总体${strong ? '有力' : '偏弱'}。`, tone: strong ? 'good' : 'bad' });
+  // 用神在日辰的十二长生：长生、帝旺有力；墓主阻滞，绝主无根
+  const stage = STAGE_AT(yel, dayB);
+  if (stage === '墓') { score -= strong ? 3 : 8; points.push({ title: '入墓', text: `用神${yel}入日墓（${BRANCHES[dayB]}），事多阻滞、迟缓，或当事人困顿不出；待冲开墓库（${BRANCHES[CHONG_OF(dayB)]}日）时方见动静。`, tone: 'bad' }); }
+  else if (stage === '绝') { score -= strong ? 2 : 6; points.push({ title: '日辰绝地', text: `用神${yel}临日辰${BRANCHES[dayB]}为绝地，根气薄弱${lineMoving ? '，但发动为「绝处逢生」之机' : ''}。`, tone: lineMoving ? 'neutral' : 'bad' }); }
+  else if (stage === '长生' || stage === '帝旺') { score += 4; points.push({ title: `日辰${stage}`, text: `用神${yel}于日辰${BRANCHES[dayB]}为${stage}，生机旺盛。`, tone: 'good' }); }
   if (isFu) {
     const fei = lines[yongPos[0] - 1];
     const r = elementRelation(fei.element, yel);
@@ -255,10 +275,12 @@ function judgeLiuyao(lines: YaoLine[], yq: Liuqin | '世爻', positions: number[
   if (yLine?.moving && yLine.changed) {
     const rel = yLine.changed.relation;
     const cb = BI(yLine.changed.branch);
-    const good = rel === '回头生' || rel === '化进神';
-    const bad = rel === '回头克' || rel === '化退神' || kong.includes(cb) || CHONG_OF(monthB) === cb;
+    const cst = STAGE_AT(yel, cb);
+    const good = rel === '回头生' || rel === '化进神' || cst === '长生' || cst === '帝旺';
+    const bad = rel === '回头克' || rel === '化退神' || kong.includes(cb) || CHONG_OF(monthB) === cb || cst === '墓' || cst === '绝';
+    if (cst === '墓' || cst === '绝' || cst === '长生' || cst === '帝旺') special.push(`用神化${cst}`);
     score += good ? 10 : bad ? -12 : 0;
-    points.push({ title: '用神动变', text: `用神发动，化出${yLine.changed.ganzhi}，${rel}${kong.includes(cb) ? '，又化空' : ''}${CHONG_OF(monthB) === cb ? '，又化月破' : ''}。${good ? '事情向好发展。' : bad ? '事情中途有反复或减力。' : '变化平平。'}`, tone: good ? 'good' : bad ? 'bad' : 'neutral' });
+    points.push({ title: '用神动变', text: `用神发动，化出${yLine.changed.ganzhi}，${rel}${kong.includes(cb) ? '，又化空' : ''}${CHONG_OF(monthB) === cb ? '，又化月破' : ''}${['墓', '绝', '长生', '帝旺'].includes(cst) ? `，化${cst}` : ''}。${good ? '事情向好发展。' : bad ? '事情中途有反复或减力。' : '变化平平。'}`, tone: good ? 'good' : bad ? 'bad' : 'neutral' });
   }
   // 原神、忌神、仇神
   const yuanEl = generatedBy(yel), jiEl = controlledBy(yel), chouEl = controlledBy(yuanEl);
@@ -268,6 +290,19 @@ function judgeLiuyao(lines: YaoLine[], yq: Liuqin | '世爻', positions: number[
   else if (yuan.length) { score += 12; points.push({ title: '原神发动', text: `原神${yuanEl}（第${yuan.map((l) => l.position).join('、')}爻）发动生用神，有贵人或外力相助。`, tone: 'good' }); }
   else if (ji.length) { score -= 15; points.push({ title: '忌神发动', text: `忌神${jiEl}（第${ji.map((l) => l.position).join('、')}爻）发动克用神，阻力较大${chou.length ? '，且仇神也动，助忌为患' : ''}，宜谨慎行事。`, tone: 'bad' }); }
   else points.push({ title: '原神忌神', text: `原神为${yuanEl}，忌神为${jiEl}，二者都未发动，吉凶主要看用神本身与日月。`, tone: 'neutral' });
+
+  // 三合局：动爻（含变爻）与日月合成某一五行之局，力量最大
+  const pool = new Set<number>([monthB, dayB, ...moving.map((l) => BI(l.branch)), ...moving.map((l) => BI(l.changed!.branch))]);
+  for (const g of [[8, 0, 4, '水'], [2, 6, 10, '火'], [5, 9, 1, '金'], [11, 3, 7, '木']] as [number, number, number, Element][]) {
+    const bs = [g[0], g[1], g[2]];
+    if (moving.length >= 1 && bs.every((b) => pool.has(b)) && moving.some((l) => bs.includes(BI(l.branch)))) {
+      const e = g[3];
+      const effect = e === yel || e === yuanEl ? 'good' : e === jiEl ? 'bad' : 'neutral';
+      score += effect === 'good' ? 8 : effect === 'bad' ? -8 : 0;
+      special.push(`${bs.map((b) => BRANCHES[b]).join('')}三合${e}局`);
+      points.push({ title: '三合局', text: `动爻与日月合成${bs.map((b) => BRANCHES[b]).join('')}${e}局，${effect === 'good' ? '合局生扶用神，事易成且有众人相助' : effect === 'bad' ? '合成忌神之局，阻力集中，宜避其锋' : '合局对用神影响不大'}。`, tone: effect });
+    }
+  }
 
   // 世应
   const sL = lines[shi - 1], yL = lines[ying - 1];

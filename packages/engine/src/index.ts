@@ -24,3 +24,4 @@ export * from './yinzhai';
 export const ENGINE_VERSION = '0.1.0';
 export * from './qimen';
 export * from './liuren';
+export * from './heading';

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ErrorText, Markdown, Page, Spinner, api, useApp, useLoad } from '../lib';
 
 const KIND: Record<string, [string, string]> = {
-  liuyao: ['六爻', '/divine/'], meihua: ['梅花易数', '/divine/'], hehun: ['合婚 · 配对', '/hehun/'], naming: ['起名', '/naming/'], fengshui: ['风水', '/fengshui/'], xiangxue: ['相学', '/xiang/'], qimen: ['奇门遁甲', '/shishi/'], liuren: ['大六壬', '/shishi/'],
+  liuyao: ['六爻', '/divine/'], meihua: ['梅花易数', '/divine/'], hehun: ['合婚 · 配对', '/hehun/'], naming: ['起名', '/naming/'], fengshui: ['阳宅风水', '/fengshui/'], yinzhai: ['阴宅风水', '/yinzhai/'], haoma: ['号码吉凶', '/haoma/'], xiangxue: ['相学', '/xiang/'], qimen: ['奇门遁甲', '/shishi/'], liuren: ['大六壬', '/shishi/'],
 };
 
 export function RecordsPage() {

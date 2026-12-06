@@ -1,7 +1,7 @@
 // 业务逻辑（服务器与手机本机模式共用）：参数校验、排盘、起卦、合婚、起名、风水、择日、AI 上下文。
 // 数据读写通过 Dal 接口注入：服务器用数据库，手机用本机存储。
 import {
-  almanac, analyzeBazi, analyzeNumber, bazhai, controls, luckyDigits, suggestTails, yinzhai, YIN_FORMS, BRANCHES, castCoins, CHAR_MAP, computeBazi, computeLiuren, computeLiuyao, computeQimen, computeZiwei, dailyFortune,
+  almanac, analyzeBazi, analyzeNumber, bazhai, branchRelations, TIANYI, ZODIAC, ELEMENT_COLOR, ELEMENT_DIRECTION, ELEMENT_NUMBER, BRANCH_ELEMENT, annualStar, STAR_NAMES, controls, SHICHEN_OPTIONS, tzOffsetMinutes, luckyDigits, suggestTails, yinzhai, YIN_FORMS, YIN_PHOTO_SLOTS, relativeRole, MOUNTAINS, BRANCHES, castCoins, CHAR_MAP, computeBazi, computeLiuren, computeLiuyao, computeQimen, computeZiwei, dailyFortune,
   evaluateName, flyingStars, generateBrandNames, generateNames, guaYearOf, hehun, INDUSTRY_ELEMENT, interpretFeatures, jdnFromLunar, jdnFromYmd, lifeCurve,
   lifeGua, liunian, liuyue, lunarFromJdn, meihuaByNumbers, meihuaByTime, periodOf, qimenAdvice, QIMEN_TOPICS, QUESTION_CATEGORIES, selectDays, solarTermsOfYear,
   suggestEnglishNames, ymdFromJdn, ZERI_EVENTS, type BaziAnalysis, type BaziChart, type BirthInput, type PairMode,
@@ -79,12 +79,30 @@ export function fullBazi(input: BirthInput): FullBazi {
 export function baziReport(input: BirthInput, year: number, today: { y: number; m: number; d: number }) {
   const { chart, analysis } = fullBazi(input);
   const ln = liunian(chart, analysis, year), ly = liuyue(chart, analysis, year);
+  const remedy = remedyKit(chart, analysis, year);
   return {
-    chart, analysis, liunian: ln, liuyue: ly,
-    insight: baziInsight(chart, analysis, ln, ly),
+    chart, analysis, liunian: ln, liuyue: ly, remedy,
+    insight: withRemedy(baziInsight(chart, analysis, ln, ly), remedy),
     curve: lifeCurve(chart, analysis, 90),
     daily: dailyFortune(chart, analysis, today.y, today.m, today.d),
   };
+}
+/** 把趋吉避凶要点落到方案里：具体月份、日期、方位、贵人 */
+export function withRemedy(ins: Insight, r: ReturnType<typeof remedyKit>): Insight {
+  const label = r.rolling ? '未来 12 个月' : `${r.year}年`;
+  const plan = ins.plan.map((p) => (p.timing ? p : { ...p, timing: `${label}需谨慎月份：${r.cautionMonths.map((m) => `${m.name}（${m.from} 起）`).join('、')}` }));
+  plan.push({
+    key: 'year-guide', risk: `${label}行事节奏`, severity: '低', why: `按流月喜忌评分：较顺的月份 ${r.goodMonths.map((m) => `${m.name}${m.score}分`).join('、')}；较弱的月份 ${r.cautionMonths.map((m) => `${m.name}${m.score}分`).join('、')}`,
+    actions: [
+      `重要决定（签约、开业、跳槽、投资）尽量放在 ${r.goodMonths.map((m) => `${m.name}（${m.from}～${m.to}）`).join('、')}`,
+      `${r.cautionMonths.map((m) => `${m.name}（${m.from}～${m.to}）`).join('、')} 以守为主，避免高风险投资、作保、冲动决定`,
+      ...(r.days.sign.length ? [`近期适合签约的日子：${r.days.sign.join('、')}`] : []),
+      `求助贵人可多接触属 ${r.guiren.slice(0, 4).join('、')} 的人`,
+      `办公、睡床宜在 ${r.use.directions.join('、')}，当年飞星吉方 ${r.fengshui.lucky.slice(0, 2).join('、')}`,
+    ],
+    timing: `${r.range.from} 至 ${r.range.to}`, avoid: [`当年凶方 ${r.fengshui.bad.slice(0, 2).join('、')} 不宜动土、久坐`, ...(r.clash ? [r.clash] : [])],
+  });
+  return { ...ins, plan, general: [...ins.general, `幸运颜色：${r.use.colors.join('、')}；幸运数字：${r.use.numbers.join('、')}；有利时辰：${r.use.hours.slice(0, 3).join('、')}`] };
 }
 export const ziweiWithInsight = (z: ReturnType<typeof computeZiwei>) => ({ ...z, insight: ziweiInsight(z) });
 export function slimChart(c: BaziChart) {
@@ -111,6 +129,202 @@ export function insightOf(kind: string, result: any): Insight | undefined {
   } catch { /* 旧格式记录缺字段时不提供 */ }
   return undefined;
 }
+
+// ---------------- 出生时间校验 ----------------
+const PNAME: Record<string, string> = { year: '年柱', month: '月柱', day: '日柱', hour: '时柱' };
+/** 把出生时间前后挪动，看哪一柱会变：越靠近交界，越要确认出生时间 */
+export function birthSensitivity(birth: BirthInput) {
+  const base = computeBazi(birth);
+  const notes: string[] = [];
+  // 夏令时：出生时当地若实行夏令时，排盘已自动按标准时间换算
+  let dst = 0;
+  if (birth.timezone && !birth.hourUnknown && birth.shichen === undefined) {
+    const jan = tzOffsetMinutes(Date.UTC(Number(base.solar.text.slice(0, 4)) || birth.year, 0, 15), birth.timezone);
+    if (base.solar.zoneOffset - jan >= 30) { dst = base.solar.zoneOffset - jan; notes.push(`出生当时当地实行夏令时（比标准时间快 ${dst} 分钟），排盘已先扣除夏令时`); }
+  }
+  if (base.trueSolar) {
+    // longitudeCorrection = 经度时 − 钟表时区（含夏令时），这里把两部分分开说明
+    const lon = Math.round((base.trueSolar.longitudeCorrection + dst) * 10) / 10;
+    notes.push(`已按出生地经度换算真太阳时：${base.trueSolar.text}（经度相对标准时区 ${lon > 0 ? '+' : ''}${lon} 分钟${dst ? `，夏令时 −${dst} 分钟` : ''}，均时差 ${base.trueSolar.equationOfTime > 0 ? '+' : ''}${base.trueSolar.equationOfTime} 分钟）`);
+  }
+  else if (birth.longitude === undefined && !birth.hourUnknown && birth.shichen === undefined) notes.push('未填写出生地经度，按时区标准时间排盘；不同地点真太阳时可相差数十分钟，时柱可能不同');
+  if (birth.hourUnknown) return { mode: 'unknown' as const, items: [], notes: [...notes, '时辰不详：只排年、月、日三柱，时柱相关的判断（子女、晚年、时柱神煞）无法给出。可用「过往事件校验」推定时辰'], pillars: base.pillars.map((p) => p.name) };
+  if (birth.shichen !== undefined) return { mode: 'shichen' as const, items: [], notes: [...notes, '按时段排时柱，未做真太阳时换算；若出生在两个时辰交界附近，可用「过往事件校验」比较相邻时辰'], pillars: base.pillars.map((p) => p.name) };
+  const solar = birth.calendar === 'lunar' ? ymdFromJdn(jdnFromLunar(birth.year, birth.month, birth.day, !!birth.leap)) : { year: birth.year, month: birth.month, day: birth.day };
+  const t0 = Date.UTC(solar.year, solar.month - 1, solar.day, birth.hour ?? 12, birth.minute ?? 0);
+  const at = (delta: number) => {
+    const d = new Date(t0 + delta * 60000);
+    return computeBazi({ ...birth, calendar: 'solar', leap: false, year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), hour: d.getUTCHours(), minute: d.getUTCMinutes() });
+  };
+  const STEPS = [1, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 720, 1440];
+  const LIMIT: Record<string, number> = { hour: 30, day: 30, month: 360, year: 360 };
+  const items: { pillar: string; key: string; minutes: number; direction: '提前' | '推后'; becomes: string; level: '高' | '中'; text: string }[] = [];
+  for (const key of ['year', 'month', 'day', 'hour'] as const) {
+    const cur = base.pillars.find((p) => p.key === key)?.name;
+    if (!cur) continue;
+    let found: { minutes: number; dir: '提前' | '推后'; to: string } | undefined;
+    let prev = 0;
+    for (const m of STEPS) {
+      if (m > LIMIT[key]) break;
+      for (const [sign, dir] of [[-1, '提前'], [1, '推后']] as const) {
+        const nm = at(sign * m).pillars.find((p) => p.key === key)?.name;
+        if (nm && nm !== cur) {
+          // 在上一步与这一步之间二分，求出到交界的分钟数
+          let lo = prev, hi = m;
+          while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (at(sign * mid).pillars.find((p) => p.key === key)?.name !== cur) hi = mid; else lo = mid; }
+          found = { minutes: hi, dir, to: nm }; break;
+        }
+      }
+      if (found) break;
+      prev = m;
+    }
+    if (found) {
+      const level = found.minutes <= (key === 'hour' || key === 'day' ? 15 : 120) ? '高' : '中';
+      const why = key === 'year' ? '出生时刻接近立春（年柱以立春为界，不以春节为界）' : key === 'month' ? '出生时刻接近节气交接（月柱以「节」为界）' : key === 'day' ? '出生时刻接近子时换日' : '出生时刻接近时辰交界';
+      items.push({ pillar: PNAME[key], key, minutes: found.minutes, direction: found.dir, becomes: found.to, level, text: `${why}：出生时间${found.dir}约 ${found.minutes} 分钟，${PNAME[key]}就会由${cur}变为${found.to}` });
+    }
+  }
+  if (items.length) notes.push('出生证明或家人记忆的时间常有 10–30 分钟误差；以上提示的柱位如有疑问，可用「过往事件校验」比较两种排法哪一种更符合你的经历');
+  return { mode: 'exact' as const, items, notes, pillars: base.pillars.map((p) => p.name) };
+}
+
+/** 过往事件：用实际发生过的事，比较几种候选时辰哪一种更能解释经历 */
+export const EVENT_TYPES: Record<string, { label: string; good: boolean; dim: 'career' | 'wealth' | 'love' | 'health' | 'overall'; tags?: string[] }> = {
+  marriage: { label: '结婚 / 确定关系', good: true, dim: 'love', tags: ['红鸾', '天喜', '合日支', '桃花'] },
+  breakup: { label: '分手 / 离婚', good: false, dim: 'love', tags: ['冲日支'] },
+  child: { label: '生子', good: true, dim: 'overall' },
+  promotion: { label: '升职 / 考上 / 创业顺利', good: true, dim: 'career' },
+  jobloss: { label: '失业 / 降职 / 生意受挫', good: false, dim: 'career', tags: ['冲太岁', '岁运并临'] },
+  gain: { label: '明显进财', good: true, dim: 'wealth' },
+  loss: { label: '破财 / 投资失利', good: false, dim: 'wealth' },
+  illness: { label: '大病 / 手术 / 意外', good: false, dim: 'health', tags: ['冲太岁', '岁运并临', '刑太岁'] },
+  bereavement: { label: '至亲离世', good: false, dim: 'overall', tags: ['冲太岁', '刑太岁', '岁运并临'] },
+  move: { label: '搬迁 / 出国 / 远行定居', good: true, dim: 'overall', tags: ['冲太岁', '冲日支'] },
+};
+export function rectifyBirth(birth: BirthInput, events: { year: number; type: string }[]) {
+  const evs = events.filter((e) => EVENT_TYPES[e.type] && e.year >= birth.year && e.year <= 2100).slice(0, 12);
+  if (evs.length < 2) throw new AppError(400, '请至少填写两件发生过的事（年份与类型）');
+  const scoreChart = (input: BirthInput) => {
+    const chart = computeBazi(input);
+    const an = analyzeBazi(chart);
+    let total = 0, hit = 0;
+    const detail = evs.map((e) => {
+      const t = EVENT_TYPES[e.type];
+      const ln = liunian(chart, an, e.year);
+      const v = (ln as any)[t.dim] as number;
+      let s = t.good ? (v - 55) / 10 : (55 - v) / 10;
+      const tagHits = (t.tags || []).filter((x) => ln.tags.includes(x));
+      s += tagHits.length * 0.8;
+      // 时柱（子女宫、晚运）与流年的冲合：随候选时辰而变，是区分时辰的关键
+      const hp = chart.pillars[3];
+      if (hp) {
+        const yb = (e.year - 4) % 12, rel = branchRelations(yb, hp.branch);
+        if (rel.includes('冲')) { s += t.good && e.type !== 'move' ? -0.6 : 0.8; tagHits.push('冲时支'); }
+        if (rel.includes('六合') || rel.includes('半合')) { s += t.good ? 0.6 : -0.3; tagHits.push('合时支'); }
+        if (e.type === 'child' && (rel.includes('六合') || rel.includes('半合'))) s += 0.6;
+      }
+      if (s > 0) hit++;
+      total += s;
+      return { year: e.year, type: t.label, ganzhi: ln.ganzhi, value: v, tags: tagHits, fit: s > 0.3 ? '吻合' : s < -0.3 ? '不符' : '一般' };
+    });
+    return { pillars: chart.pillars.map((p) => p.name), yongshen: an.yongshen.summary, strength: an.strength.level, score: Math.round(total * 10) / 10, hit, detail };
+  };
+  const current = scoreChart(birth);
+  const base: BirthInput = { ...birth };
+  delete (base as any).hour; delete (base as any).minute; delete (base as any).hourUnknown;
+  const candidates = SHICHEN_OPTIONS.map((label, i) => ({ shichen: i, label, ...scoreChart({ ...base, shichen: i, hourUnknown: false }) }))
+    .filter((c, i, a) => a.findIndex((x) => x.pillars.join() === c.pillars.join()) === i)
+    .sort((a, b) => b.score - a.score);
+  const best = candidates[0];
+  const curRank = candidates.findIndex((c) => c.pillars.join() === current.pillars.join()) + 1;
+  const curInList = candidates.find((c) => c.pillars.join() === current.pillars.join());
+  const gap = best.score - (curInList?.score ?? current.score);
+  const tie = candidates.filter((c) => best.score - c.score < 0.6).length;
+  return {
+    events: evs.length, current: { ...current, rank: curRank || null }, candidates: candidates.slice(0, 13),
+    conclusion: tie >= 4 ? `这几件往事对不同时辰的区分度不高（${tie} 个时辰得分接近），暂不能据此推定时辰。可以再补充与子女、搬迁、至亲变故有关的年份，这类事件与时柱关系最大。`
+      : curRank === 1 || gap < 0.6 ? `现有排法对 ${evs.length} 件往事的解释度${curRank === 1 ? '最高' : '与最高者接近'}（${current.hit}/${evs.length} 件吻合），出生时间可信。`
+      : `${best.label.split('（')[0]}（时柱 ${best.pillars[3] || '—'}）对往事的解释度最高（${best.hit}/${evs.length} 件吻合），现有排法排第 ${curRank || '—'}。如对出生时间没有把握，可考虑改用该时辰。`,
+    confident: tie < 4 && gap >= 0.6,
+    note: '这是用流年喜忌与往事比对的推定方法，事件越多、越具体越可靠；只作参考，不能替代准确的出生记录。',
+  };
+}
+
+// ---------------- 趋吉避凶要点（按喜用神与当年流年、流月计算） ----------------
+const EL_INDUSTRY: Record<string, string> = {
+  木: '教育、文化出版、设计、医药与保健、林业园艺、服装纺织', 火: '能源电力、餐饮、传媒演艺、互联网与电子、美容、照明',
+  土: '房地产与建筑、农业、仓储物流、咨询与中介、保险、陶瓷建材', 金: '金融财务、机械制造、汽车、法律、珠宝五金、管理',
+  水: '贸易物流、旅游、水产饮料、传播营销、航运、清洁与环保',
+};
+const EL_HOURS: Record<string, string[]> = { 木: ['寅时 3–5点', '卯时 5–7点'], 火: ['巳时 9–11点', '午时 11–13点'], 土: ['辰时 7–9点', '未时 13–15点', '戌时 19–21点', '丑时 1–3点'], 金: ['申时 15–17点', '酉时 17–19点'], 水: ['亥时 21–23点', '子时 23–1点'] };
+const LIUHE_OF = [1, 0, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2];
+// 年飞星方位（洛书顺飞）：中→乾→兑→艮→离→坎→坤→震→巽
+const FLIGHT = ['中', '乾', '兑', '艮', '离', '坎', '坤', '震', '巽'];
+const PDIR: Record<string, string> = { 坎: '正北', 艮: '东北', 震: '正东', 巽: '东南', 离: '正南', 坤: '西南', 兑: '正西', 乾: '西北', 中: '中宫' };
+export function remedyKit(chart: BaziChart, an: BaziAnalysis, year: number) {
+  // 只取用神 + 首个喜神：五行全列等于没说，越精确越好执行
+  const fav = [...new Set([...an.yongshen.yong, ...an.yongshen.xi])].slice(0, 2) as any[];
+  const ji = an.yongshen.ji as any[];
+  const dm = chart.dayMaster.stem;
+  const yb = chart.pillars[0].branch, db = chart.pillars[2].branch;
+  const guiren = [...new Set([...TIANYI[dm], LIUHE_OF[db], ...sanheMates(db)])].map((b) => `${ZODIAC[b]}（${BRANCHES[b]}）`);
+  // 当年：从今天起往后 12 个月（跨入下一年），已过去的月份不再提示；其他年份：整年
+  const today = todayCN();
+  const todayStr = `${today.y}-${String(today.m).padStart(2, '0')}-${String(today.d).padStart(2, '0')}`;
+  const rolling = year === today.y;
+  const span = (y: number) => {
+    const ms = liuyue(chart, an, y);
+    return ms.map((m, i) => ({ m, gy: y, name: `${BRANCHES[(i + 2) % 12]}月`, from: m.startDate, to: ms[i + 1]?.startDate || liuyue(chart, an, y + 1)[0].startDate }));
+  };
+  // 干支年以立春为界：一月份时仍处于上一个干支年的丑月
+  const all = rolling ? [...span(year - 1), ...span(year), ...span(year + 1)].filter((x) => x.to > todayStr).slice(0, 12) : span(year);
+  const fmt = (x: (typeof all)[number]) => ({ name: x.name, from: x.from, to: x.to, score: x.m.overall, tags: x.m.tags, note: x.m.notes[0] || '' });
+  const byDate = (a: { from: string }, b: { from: string }) => a.from.localeCompare(b.from);
+  const ranked = [...all].sort((a, b) => a.m.overall - b.m.overall);
+  // 有门槛：整体平顺的年份不硬凑「谨慎月」，整体偏弱的年份也不硬凑「顺月」
+  let caution = ranked.filter((x) => x.m.overall < 60).slice(0, 3);
+  if (!caution.length) caution = ranked.slice(0, 1);
+  let good = ranked.filter((x) => x.m.overall >= 65).slice(-3);
+  if (!good.length) good = ranked.slice(-1);
+  const cautionMonths = caution.map(fmt).sort(byDate), goodMonths = good.map(fmt).sort(byDate);
+  // 窗口内涉及的干支年（以立春换年）：各自的太岁冲克与九宫飞星
+  const gys = [...new Set(all.map((x) => x.gy))];
+  const perYear = gys.map((gy) => {
+    const ms = all.filter((x) => x.gy === gy);
+    const ln = liunian(chart, an, gy);
+    const lb = (((gy - 4) % 12) + 12) % 12;
+    const hit = [yb, db].filter((b) => branchRelations(lb, b).includes('冲'));
+    const center = annualStar(gy);
+    const pos: Record<number, string> = {};
+    FLIGHT.forEach((p, i) => { pos[((center - 1 + i) % 9) + 1] = p; });
+    return {
+      year: gy, from: ms[0].from, to: ms[ms.length - 1].to, center: STAR_NAMES[center],
+      lucky: [8, 9, 1, 6].map((n) => `${PDIR[pos[n]]}（${STAR_NAMES[n]}）`),
+      bad: [5, 2, 3, 7].map((n) => `${PDIR[pos[n]]}（${STAR_NAMES[n]}）`),
+      clash: hit.length ? `${gy}年（${ln.ganzhi}，${ms[0].from} 起）冲命主${hit.map((b) => (b === yb ? '年支' : '日支') + BRANCHES[b]).join('、')}，该年变动多，宜稳妥行事、提前做好备案` : '',
+    };
+  });
+  const cur = perYear[0];
+  const favDirs = fav.map((e) => `${ELEMENT_DIRECTION[e as keyof typeof ELEMENT_DIRECTION]}（${e}）`);
+  const persons = [{ name: '命主', branches: [yb, db], fav, ji }];
+  const from = rolling ? today : { y: year, m: 1, d: 1 };
+  const pickDays = (ev: string) => { try { return selectDays(ev, from, 60, [], persons).slice(0, 3).sort((a, b) => a.date.localeCompare(b.date)).map((d) => `${d.date}（${d.dayGz}）`); } catch { return []; } };
+  return {
+    year, rolling, range: { from: all[0].from, to: all[all.length - 1].to },
+    use: { elements: fav, colors: fav.flatMap((e) => ELEMENT_COLOR[e as keyof typeof ELEMENT_COLOR]), numbers: [...new Set(fav.flatMap((e) => ELEMENT_NUMBER[e as keyof typeof ELEMENT_NUMBER]))], directions: favDirs, hours: fav.flatMap((e) => EL_HOURS[e]), industries: fav.map((e) => `${e}：${EL_INDUSTRY[e]}`) },
+    avoid: { elements: ji, colors: ji.flatMap((e) => ELEMENT_COLOR[e as keyof typeof ELEMENT_COLOR]), directions: ji.map((e) => ELEMENT_DIRECTION[e as keyof typeof ELEMENT_DIRECTION]) },
+    guiren,
+    clash: perYear.map((y) => y.clash).filter(Boolean).join('；'),
+    goodMonths, cautionMonths,
+    fengshui: {
+      lucky: cur.lucky, bad: cur.bad,
+      note: `${cur.year}年${cur.center}入中${perYear.length > 1 ? `（${perYear[1].from} 立春后换为 ${perYear[1].year} 年${perYear[1].center}入中）` : ''}。宜在吉方安床、办公或开门；凶方（尤其五黄、二黑）避免动土、久坐，可放金属或白色物件化解。`,
+      byYear: perYear.map(({ year: y, from: f, to: t, center: c, lucky, bad }) => ({ year: y, from: f, to: t, center: c, lucky, bad })),
+    },
+    days: { pray: pickDays('祈福'), sign: pickDays('签约'), travel: pickDays('出行') },
+  };
+}
+function sanheMates(b: number) { const g = [[8, 0, 4], [2, 6, 10], [5, 9, 1], [11, 3, 7]].find((x) => x.includes(b))!; return g.filter((x) => x !== b); }
 
 // ---------------- 财运 ----------------
 const KU_OF: Record<string, string> = { 木: '未', 火: '戌', 金: '丑', 水: '辰', 土: '辰' };
@@ -183,8 +397,9 @@ export function buildReadingContext(dal: Dal, kind: string, ref: { recordId?: st
     const slim = slimChart(chart);
     const terms = [...chart.pillars.flatMap((p) => p.shensha), analysis.geju.name];
     const y0i = ref.year || new Date().getFullYear();
-    const insight = baziInsight(chart, analysis, liunian(chart, analysis, y0i), liuyue(chart, analysis, y0i));
-    if (kind === 'bazi') return { context: { chart: slim, analysis, insight }, terms, cacheRef: pid };
+    const remedy = remedyKit(chart, analysis, y0i);
+    const insight = withRemedy(baziInsight(chart, analysis, liunian(chart, analysis, y0i), liuyue(chart, analysis, y0i)), remedy);
+    if (kind === 'bazi') return { context: { chart: slim, analysis, insight, remedy }, terms, cacheRef: pid };
     if (kind === 'wealth') {
       const y0 = new Date().getFullYear();
       return { context: { topic: 'wealth', chart: slim, analysis: { strength: analysis.strength, yongshen: analysis.yongshen, geju: analysis.geju, tenGodCounts: analysis.tenGodCounts }, wealth: wealthProfile(chart, analysis, y0), insight }, terms: [...terms, '正财', '偏财', '财星'], cacheRef: `${pid}:${y0}` };
@@ -192,18 +407,20 @@ export function buildReadingContext(dal: Dal, kind: string, ref: { recordId?: st
     if (['career', 'health', 'love'].includes(kind)) {
       const y0 = new Date().getFullYear();
       const years = Array.from({ length: 10 }, (_, i) => { const l = liunian(chart, analysis, y0 + i); return { year: l.year, ganzhi: l.ganzhi, overall: l.overall, career: l.career, wealth: l.wealth, love: l.love, health: l.health, tags: l.tags }; });
-      return { context: { topic: kind, chart: slim, analysis, nextTenYears: years, insight }, terms, cacheRef: `${pid}:${y0}` };
+      return { context: { topic: kind, chart: slim, analysis, nextTenYears: years, insight, remedy }, terms, cacheRef: `${pid}:${y0}` };
     }
     if (kind === 'liunian') {
       const y = ref.year || new Date().getFullYear();
-      return { context: { chart: slim, analysis: { strength: analysis.strength, yongshen: analysis.yongshen, geju: analysis.geju }, liunian: liunian(chart, analysis, y), liuyue: liuyue(chart, analysis, y), insight }, terms, cacheRef: `${pid}:${y}` };
+      return { context: { chart: slim, analysis: { strength: analysis.strength, yongshen: analysis.yongshen, geju: analysis.geju }, liunian: liunian(chart, analysis, y), liuyue: liuyue(chart, analysis, y), insight, remedy: y === y0i ? remedy : remedyKit(chart, analysis, y) }, terms, cacheRef: `${pid}:${y}` };
     }
     const d = dailyFortune(chart, analysis, todayParts[0], todayParts[1], todayParts[2]);
     return { context: { chart: { pillars: slim.pillars, dayMaster: slim.dayMaster }, analysis: { yongshen: analysis.yongshen }, daily: d }, terms: [] as string[], cacheRef: `${pid}:${d.date}` };
   }
   const rec = dal.getRecord(ref.recordId || '');
   if (rec.kind !== kind) throw new AppError(400, '记录类型不匹配');
-  const res: any = rec.result;
+  let res: any = rec.result;
+  // 照片缩略图不发给模型（只发拍摄方位和识别到的文字描述）
+  if (kind === 'yinzhai' && Array.isArray(res?.photos)) res = { ...res, photos: res.photos.map(({ thumb: _t, ...p }: any) => p) };
   const terms: string[] = [];
   if (kind === 'liuyao') terms.push(res.main?.name, res.changed?.name);
   if (kind === 'meihua') terms.push(res.main?.name, res.changed?.name, res.hu?.name);
@@ -431,6 +648,45 @@ export function yinzhaiInsight(r: any): Insight {
     summary: `有利 ${good.length} 项，不利 ${bad.length} 项${r.ju ? `；${r.ju}局` : ''}。`,
   };
 }
+const YIN_SLOT_KEYS = new Set(YIN_PHOTO_SLOTS.map((x) => x.key));
+const optDeg = (v: unknown) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? undefined : Math.round((((Number(v) % 360) + 360) % 360) * 10) / 10);
+/** 阴宅实景照片：只保留缩略图（看结果用）、拍摄位置、罗盘方位和识别描述 */
+export function yinPhotoMeta(raw: unknown, facingDeg?: number) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 12).filter((p: any) => p && YIN_SLOT_KEYS.has(String(p.slot))).map((p: any) => {
+    const deg = optDeg(p.deg);
+    const thumb = typeof p.thumb === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.thumb) && p.thumb.length <= 160_000 ? p.thumb : undefined;
+    return {
+      slot: String(p.slot), deg, mountain: deg !== undefined ? mountainOfDeg(deg) : undefined,
+      role: deg !== undefined && facingDeg !== undefined ? relativeRole(deg, facingDeg).role : undefined,
+      thumb, observations: Array.isArray(p.observations) ? p.observations.slice(0, 6).map((x: unknown) => String(x).slice(0, 200)) : undefined,
+      takenAt: Number(p.takenAt) || undefined,
+    };
+  });
+}
+const mountainOfDeg = (d: number) => MOUNTAINS[Math.round(d / 15) % 24];
+/** 给看图模型的说明：每张照片的拍摄位置与方位 */
+export function yinVisionContext(photos: { slot: string; deg?: number }[], facingDeg?: number) {
+  return {
+    facing: facingDeg !== undefined ? { deg: facingDeg, mountain: mountainOfDeg(facingDeg) } : undefined,
+    photos: photos.map((p, i) => {
+      const sl = YIN_PHOTO_SLOTS.find((x) => x.key === p.slot);
+      return { index: i + 1, slot: sl?.label || p.slot, deg: p.deg, mountain: p.deg !== undefined ? mountainOfDeg(p.deg) : undefined, role: p.deg !== undefined && facingDeg !== undefined ? relativeRole(p.deg, facingDeg).role : undefined, checks: sl?.forms };
+    }),
+  };
+}
+/** 整理看图模型的输出：只接受已知的形峦项与合理的字段 */
+export function normalizeYinVision(parsed: any, n: number) {
+  const forms: Record<string, boolean> = {};
+  for (const f of YIN_FORMS) { const v = parsed?.forms?.[f.key]; if (typeof v === 'boolean') forms[f.key] = v; }
+  const photos = Array.from({ length: n }, (_, i) => {
+    const p = (Array.isArray(parsed?.photos) ? parsed.photos : []).find((x: any) => Number(x?.index) === i + 1);
+    return { index: i + 1, observations: Array.isArray(p?.observations) ? p.observations.slice(0, 6).map((x: unknown) => String(x).slice(0, 200)).filter(Boolean) : [] };
+  });
+  const sha = (Array.isArray(parsed?.sha) ? parsed.sha : []).slice(0, 10).map((x: any) => ({ type: String(x?.type || '其他').slice(0, 20), detail: String(x?.detail || '').slice(0, 160), photo: Number(x?.photo) >= 1 && Number(x?.photo) <= n ? Number(x.photo) : undefined }));
+  return { photos, forms, sha, notes: String(parsed?.notes || '').slice(0, 300) };
+}
+
 export function yinzhaiReq(dal: Dal, body: any): NewRecord {
   const facingDeg = num(body.facingDeg, '请填写向首度数（0–360）', 0, 360);
   const opt = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : num(v, '方位度数应在 0–360 之间', 0, 360));
@@ -439,9 +695,15 @@ export function yinzhaiReq(dal: Dal, body: any): NewRecord {
   let deceasedBirthYear = body.deceasedBirthYear ? num(body.deceasedBirthYear, '亡者出生年份无效', 1850, 2100) : undefined;
   if (!deceasedBirthYear && body.profileId) { const b = dal.birthOf(body.profileId); deceasedBirthYear = b.year; }
   const year = body.year ? num(body.year, '年份无效', 1901, 2099) : todayCN().y;
-  const r = yinzhai({ facingDeg, waterExitDeg: opt(body.waterExitDeg), waterFromDeg: opt(body.waterFromDeg), year, forms, deceasedBirthYear });
-  const result = { ...r, notes: String(body.notes || '').slice(0, 500), name: String(body.name || '').slice(0, 30), deceasedBirthYear };
-  return { kind: 'yinzhai', title: body.name ? `${String(body.name).slice(0, 20)} 坐${r.sitting.name}向${r.facing.name}` : `阴宅 坐${r.sitting.name}向${r.facing.name}`, input: { facingDeg, year, waterExitDeg: body.waterExitDeg, waterFromDeg: body.waterFromDeg }, result, profileId: body.profileId };
+  const photos = yinPhotoMeta(body.photos, facingDeg);
+  // 水口、来水没有手选时，用对准该方向拍的照片方位
+  const fromPhoto = (slot: string) => photos.find((p) => p.slot === slot && p.deg !== undefined)?.deg;
+  const waterExitDeg = opt(body.waterExitDeg) ?? fromPhoto('waterExit');
+  const waterFromDeg = opt(body.waterFromDeg) ?? fromPhoto('waterFrom');
+  const photoSha = (Array.isArray(body.photoSha) ? body.photoSha : []).slice(0, 10).map((x: any) => ({ type: need(String(x?.type || '').trim(), '形煞类型不能为空').slice(0, 20), detail: String(x?.detail || '').slice(0, 160), slot: YIN_SLOT_KEYS.has(String(x?.slot)) ? String(x.slot) : undefined, deg: optDeg(x?.deg) }));
+  const r = yinzhai({ facingDeg, waterExitDeg, waterFromDeg, year, forms, deceasedBirthYear, photos: photos.map((p) => ({ slot: p.slot, deg: p.deg })), photoSha });
+  const result = { ...r, notes: String(body.notes || '').slice(0, 500), name: String(body.name || '').slice(0, 30), deceasedBirthYear, photos, photoSha };
+  return { kind: 'yinzhai', title: body.name ? `${String(body.name).slice(0, 20)} 坐${r.sitting.name}向${r.facing.name}` : `阴宅 坐${r.sitting.name}向${r.facing.name}`, input: { facingDeg, year, waterExitDeg, waterFromDeg }, result, profileId: body.profileId };
 }
 export const yinForms = () => YIN_FORMS;
 

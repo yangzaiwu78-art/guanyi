@@ -4,6 +4,7 @@ import { MOUNTAINS, mountainOf } from '@yijing/engine';
 import { Luopan } from '../luopan';
 import { Ask, ErrorText, Page, ProfilePicker, Reading, Spinner, api, go, useApp, useLoad, useRoute, useTx } from '../lib';
 import { InsightView } from '../insight';
+import { YinPhotoWall, YinPhotos, type YinPhoto, type YinVision } from './yinphotos';
 
 const MDEG = (m: string) => MOUNTAINS.indexOf(m) * 15;
 const GROUPS = ['龙', '穴', '砂', '水', '向'] as const;
@@ -41,11 +42,35 @@ function YinzhaiNew() {
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [degTouched, setDegTouched] = useState(false);
+  const [photos, setPhotos] = useState<YinPhoto[]>([]);
+  const [vision, setVision] = useState<(YinVision & { list: YinPhoto[] }) | null>(null);
+  const [aiKeys, setAiKeys] = useState<string[]>([]);
+  const [shaOn, setShaOn] = useState<boolean[]>([]);
+  const [hint, setHint] = useState('');
   const fm = mountainOf(deg);
+  const onDeg = (slot: string, d: number) => {
+    const m = MOUNTAINS[Math.round(d / 15) % 24];
+    if (slot === 'front' && !degTouched) { setDeg(d); setHint(t('已用「前方」照片的方位作为向首，可在上方罗盘复核。')); }
+    if (slot === 'waterExit' && !exit) setExit(m);
+    if (slot === 'waterFrom' && !from) setFrom(m);
+  };
+  const onVision = (v: YinVision, list: YinPhoto[]) => {
+    const applied = Object.keys(v.forms).filter((k) => f[k] === undefined);
+    setF((cur) => ({ ...cur, ...Object.fromEntries(applied.map((k) => [k, v.forms[k]])) }));
+    setAiKeys(applied);
+    setVision({ ...v, list: list.slice(0, 8) });
+    setShaOn(v.sha.map(() => true));
+  };
   const submit = async () => {
     setBusy(true); setErr('');
     try {
-      const body = { facingDeg: deg, waterExitDeg: exit ? MDEG(exit) : undefined, waterFromDeg: from ? MDEG(from) : undefined, year: Number(year) || undefined, deceasedBirthYear: deadYear ? Number(deadYear) : undefined, profileId: pid || undefined, forms: Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)), name, notes };
+      const photoSha = (vision?.sha || []).filter((_, i) => shaOn[i]).map((x) => { const p = x.photo ? vision!.list[x.photo - 1] : undefined; return { type: x.type, detail: x.detail, slot: p?.slot, deg: p?.deg }; });
+      const body = {
+        facingDeg: deg, waterExitDeg: exit ? MDEG(exit) : undefined, waterFromDeg: from ? MDEG(from) : undefined, year: Number(year) || undefined, deceasedBirthYear: deadYear ? Number(deadYear) : undefined, profileId: pid || undefined,
+        forms: Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)), name, notes,
+        photos: photos.map((p) => ({ slot: p.slot, deg: p.deg, thumb: p.thumb, observations: p.observations, takenAt: p.takenAt })), photoSha,
+      };
       const r = await api.post('/api/yinzhai', body);
       go(`/yinzhai/${r.id}`);
     } catch (e) { setErr((e as Error).message); setBusy(false); }
@@ -56,24 +81,44 @@ function YinzhaiNew() {
       <section className="panel">
         <h3 style={{ marginTop: 0 }}>{t('1. 测量坐向')}</h3>
         <p className="small muted">{t('站在墓碑前，背对墓碑、面朝前方测量「向」。罗盘读数即向首度数。')}</p>
-        <Luopan deg={deg} onChange={setDeg} />
+        <Luopan deg={deg} onChange={(d) => { setDeg(d); setDegTouched(true); }} />
+        {hint && <p className="small muted">{hint}</p>}
         <p className="small">{t('当前')}：{t('坐')}{mountainOf(deg + 180).name}{t('向')}{fm.name}（{fm.yuan}{t('龙')}）{fm.kongwangWarning && <span className="error"> · {t(fm.kongwangWarning)}</span>}</p>
       </section>
       <section className="panel">
-        <h3 style={{ marginTop: 0 }}>{t('2. 水口与来水')}</h3>
+        <h3 style={{ marginTop: 0 }}>{t('2. 实景照片（可选）')}</h3>
+        <p className="small muted">{t('站在墓前，按下面八个位置各拍一张：实景罗盘会把每张照片的方位记下来，水口、来水的方位也会自动填好。识别后，形峦核对会按照片预先勾选，你再逐项确认。')}</p>
+        <YinPhotos facing={deg} photos={photos} setPhotos={setPhotos} onVision={onVision} onDeg={onDeg} />
+        {vision && (
+          <div className="yin-vision">
+            <p className="small">{t('识别结果')}{vision.model ? `（${vision.model}）` : ''}：{aiKeys.length ? t('已按照片预填 {n} 项形峦（标「照片」），请在下方确认。', { n: aiKeys.length }) : t('照片里没有能确定的形峦项，请在下方手动核对。')}</p>
+            {vision.sha.length > 0 && (
+              <div>
+                <p className="small"><b>{t('照片中发现的形煞')}</b>（{t('取消勾选即不计入')}）</p>
+                {vision.sha.map((x, i) => (
+                  <label key={i} className="check small"><input type="checkbox" checked={!!shaOn[i]} onChange={(e) => setShaOn(shaOn.map((v, j) => (j === i ? e.target.checked : v)))} /> {x.type}{x.detail ? `：${x.detail}` : ''}{x.photo ? `（${t('第 {n} 张', { n: x.photo })}）` : ''}</label>
+                ))}
+              </div>
+            )}
+            {vision.notes && <p className="small muted">{vision.notes}</p>}
+          </div>
+        )}
+      </section>
+      <section className="panel">
+        <h3 style={{ marginTop: 0 }}>{t('3. 水口与来水')}</h3>
         <div className="grid2">
           <MountainSelect label="水口（去水方）" value={exit} onChange={setExit} hint="水流出明堂、最后看不见的方位。用于定局：出乙辰为水局，辛戌火局，癸丑金局，丁未木局。" />
           <MountainSelect label="来水方" value={from} onChange={setFrom} hint="水从哪个方位流入明堂（溪流、沟渠、路面雨水）。" />
         </div>
       </section>
       <section className="panel">
-        <h3 style={{ marginTop: 0 }}>{t('3. 形峦核对（五诀）')}</h3>
+        <h3 style={{ marginTop: 0 }}>{t('4. 形峦核对（五诀）')}</h3>
         {!forms.data ? <Spinner /> : GROUPS.map((g) => (
           <div key={g} className="yin-forms">
             <strong className="yin-group">{t(g)}</strong>
             {forms.data.filter((x) => x.group === g).map((x) => (
               <div key={x.key} className="yin-form-row">
-                <span>{t(x.label)}</span>
+                <span>{t(x.label)}{aiKeys.includes(x.key) && <span className="chip small" title={t('按照片识别预填，请确认')}>{t('照片')}</span>}</span>
                 <div className="seg">
                   {([[true, '是'], [false, '否'], [undefined, '未看']] as const).map(([v, l]) => (
                     <button key={l} type="button" aria-pressed={f[x.key] === v} onClick={() => setF({ ...f, [x.key]: v })}>{t(l)}</button>
@@ -85,7 +130,7 @@ function YinzhaiNew() {
         ))}
       </section>
       <section className="panel">
-        <h3 style={{ marginTop: 0 }}>{t('4. 年份与亡者')}</h3>
+        <h3 style={{ marginTop: 0 }}>{t('5. 年份与亡者')}</h3>
         <div className="row">
           <label className="field">{t('安葬或修坟年份')}<input type="number" min={1901} max={2099} value={year} onChange={(e) => setYear(e.target.value)} style={{ width: 120 }} /></label>
           <label className="field">{t('亡者出生年（看冲克，可选）')}<input type="number" min={1850} max={2100} value={deadYear} onChange={(e) => setDeadYear(e.target.value)} style={{ width: 160 }} /></label>
@@ -142,6 +187,7 @@ function YinzhaiResult({ id }: { id: string }) {
           ); })}
         </div>
       </section>
+      <YinPhotoWall photos={r.photos} />
       <InsightView insight={data.insight} mk={(k, label, value, basis) => A(k, label, value, basis)} />
       {r.notes && <p className="small muted">{t('补充说明')}：{x(r.notes)}</p>}
       <Reading kind="yinzhai" refId={id} label="阴宅解读" />

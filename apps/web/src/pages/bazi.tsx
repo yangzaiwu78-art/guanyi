@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Ask, El, ErrorText, TxNote, downloadIcs, useTx, NeedProfile, Page, ProfilePicker, Reading, Scores, Spinner, api, go, shareCard, useApp, useLoad, useRoute } from '../lib';
 import { InsightView } from '../insight';
+import { BirthCheck, RemedyPanel } from '../precision';
 
 export function BaziPage() {
   const { t, profiles } = useApp();
@@ -262,6 +263,8 @@ function Chart({ data, id, pro, year, setYear }: { data: any; id: string; pro: b
       </div>
 
       <InsightView insight={data.insight} mk={(k, label, value, basis) => A(k, label, value, basis, year)} title={`${year}年吉凶一览`} />
+      <RemedyPanel r={data.remedy} pid={id} />
+      <BirthCheck pid={id} />
 
       <h2>{t('人生运势曲线')}</h2>
       <Curve curve={curve} year={year} onPick={setYear} />

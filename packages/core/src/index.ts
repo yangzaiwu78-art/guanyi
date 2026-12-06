@@ -9,3 +9,4 @@ export * from './domain';
 export * from './local/backend';
 export { xhrTransport } from './ai/xhr';
 export * from './books';
+export * from './hant';

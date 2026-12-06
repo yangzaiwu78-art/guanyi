@@ -17,7 +17,7 @@ import {
 } from './services';
 import {
   READING_KINDS, almanacMonth, brandReq, calendarConvert, chatBaseContext, englishReq, fengshuiReq, hehunReq, industries, jieqiOfYear, liurenReq, liuyaoReq, meihuaReq,
-  namingEvaluate, namingReq, parseDate, parseJsonArray, bookChatContext, yinzhaiReq, yinForms, haomaReq, haomaPick, qimenReq, qimenTopics, todayCN, xiangxueReq, zeriReq, type NewRecord,
+  namingEvaluate, namingReq, parseDate, parseJsonArray, bookChatContext, classicsFor, birthSensitivity, rectifyBirth, yinVisionContext, normalizeYinVision, EVENT_TYPES, yinzhaiReq, yinForms, haomaReq, haomaPick, qimenReq, qimenTopics, todayCN, xiangxueReq, zeriReq, type NewRecord,
 } from '@yijing/core';
 import { DEFAULT_LIMITS, TIERS, checkQuota, extractJson, getRoute, runAI, tierOf, type Tier } from './ai/gateway';
 import { PROVIDER_PRESETS, listModels, streamChat, type ProviderKind } from '@yijing/core';
@@ -194,6 +194,9 @@ router.get('/api/xuetang/trigrams', 'none', () => TRIGRAMS);
 
 // ---------------- 占卜 ----------------
 /** 起卦地时区（分钟），客户端传 -new Date().getTimezoneOffset() */
+router.get('/api/profiles/:id/sensitivity', 'user', ({ user, params }) => birthSensitivity(birthOfProfile(user!, params.id)));
+router.post('/api/profiles/:id/rectify', 'user', ({ user, params, body }) => rectifyBirth(birthOfProfile(user!, params.id), Array.isArray(body.events) ? body.events.map((e: any) => ({ year: Number(e.year), type: String(e.type) })) : []));
+router.get('/api/rectify/events', 'none', () => Object.entries(EVENT_TYPES).map(([k, v]) => ({ key: k, label: v.label })));
 router.post('/api/liuyao', 'user', ({ user, body }) => saveNew(user!, liuyaoReq(body, now())));
 router.post('/api/meihua', 'user', ({ user, body }) => saveNew(user!, meihuaReq(body, now())));
 
@@ -311,7 +314,8 @@ router.post('/api/ai/reading', 'user', async (ctx) => {
     checkQuota(user, ip);
     const ac = new AbortController();
     res.on('close', () => { if (!res.writableEnded) ac.abort(); });
-    const r = await runAI({ task, lang, context, knowledgeTerms: terms, messages: [{ role: 'user', content: '请开始解读。' }], user, ip, signal: ac.signal, onDelta: (t) => send({ type: 'delta', text: t }) });
+    const classics = await classicsFor(library, kind, context);
+    const r = await runAI({ task, lang, context: classics.length ? { ...(context as object), classics } : context, knowledgeTerms: terms, messages: [{ role: 'user', content: '请开始解读。' }], user, ip, signal: ac.signal, onDelta: (t) => send({ type: 'delta', text: t }) });
     const id = newId('rd_');
     q.run('INSERT INTO readings(id, user_id, record_id, task, cache_key, provider, model, prompt_version, content, tokens_in, tokens_out, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
       id, user!.id, body.recordId ?? body.profileId ?? null, task, cacheKey, r.provider, r.model, r.promptVersion, r.text, r.tokensIn, r.tokensOut, now());
@@ -413,6 +417,24 @@ router.post('/api/ai/vision', 'user', async ({ user, body, ip, lang }) => {
   } finally {
     if (['palm', 'face'].includes(kind)) { fs.rmSync(a.file, { force: true }); q.run('DELETE FROM assets WHERE id = ?', a.id); } // 手相面相照片分析后立即删除
   }
+});
+
+/** 阴宅实景照片一次识别：每张照片带拍摄位置与罗盘方位，返回逐张描述、形峦项与形煞 */
+router.post('/api/yinzhai/vision', 'user', async ({ user, body, ip, lang }) => {
+  const list = (Array.isArray(body.photos) ? body.photos : []).slice(0, 8);
+  if (!list.length) throw new HttpError(400, '请先拍摄或选择照片');
+  const metas: { slot: string; deg?: number }[] = [];
+  const images: { mime: string; data: string }[] = [];
+  for (const p of list) {
+    const a = q.get('SELECT * FROM assets WHERE id = ? AND user_id = ?', String(p?.assetId || ''), user!.id);
+    if (!a || !fs.existsSync(a.file)) throw new HttpError(404, '图片不存在或已过期，请重新上传');
+    images.push({ mime: a.mime, data: fs.readFileSync(a.file).toString('base64') });
+    metas.push({ slot: String(p.slot || 'other'), deg: Number.isFinite(Number(p.deg)) && p.deg !== null && p.deg !== '' ? Number(p.deg) : undefined });
+  }
+  checkQuota(user, ip);
+  const facing = Number.isFinite(Number(body.facingDeg)) ? Number(body.facingDeg) : undefined;
+  const r = await runAI({ task: 'vision.yinzhai', lang, context: yinVisionContext(metas, facing), messages: [{ role: 'user', content: `请按顺序识别这 ${images.length} 张照片。` }], images, user, ip });
+  return { ...normalizeYinVision(extractJson(r.text), images.length), provider: r.provider, model: r.model };
 });
 
 // ---------------- 正文翻译（英文） ----------------

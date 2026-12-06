@@ -6,8 +6,10 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import * as Location from 'expo-location';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { ArCompassModal, type MShot } from '../arcompass';
+import { YinPhotoWallM } from '../yinphotos';
 import * as DocumentPicker from 'expo-document-picker';
-import { SHICHEN_OPTIONS } from '@yijing/engine';
+import { MOUNTAINS, SHICHEN_OPTIONS } from '@yijing/engine';
 import { LuopanView, headingThrottle } from '../luopan';
 import { LANG_LABEL, TIMEZONE_OPTIONS, findPlace, searchPlaces, type Lang, type Place } from '@yijing/client';
 import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad, MODE, localBackend, Icon } from '../core';
@@ -215,6 +217,20 @@ export function FengshuiScreen() {
   const [rec, setRec] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [ar, setAr] = useState<'' | 'facing' | 'site'>('');
+  const [obs, setObs] = useState<string[]>([]);
+  const [shaQi, setShaQi] = useState<{ type: string; detail: string }[]>([]);
+  const site = async (s: MShot) => {
+    setErr(''); setBusy(true);
+    try {
+      const where = `${MOUNTAINS[Math.round(s.deg / 15) % 24]}方（${Math.round(s.deg)}°）`;
+      const a = await api.post('/api/assets', { purpose: 'site', dataUrl: s.dataUrl });
+      const v = await api.post('/api/ai/vision', { kind: 'site', assetId: a.id, hint: `照片朝${where}拍摄` });
+      setObs((o) => [...o, ...(v.observations || []).map((x: string) => `${where}：${x}`)]);
+      setShaQi((q) => [...q, ...(v.shaQi || []).map((x: any) => ({ type: x.type, detail: `${x.detail || ''}（位于${where}）` }))]);
+    } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
   useEffect(() => {
     if (!live) return;
     let sub: Location.LocationSubscription | undefined;
@@ -237,17 +253,29 @@ export function FengshuiScreen() {
     } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
-  const run = async () => { setErr(''); try { setLive(false); setRec(await api.post('/api/fengshui', { facingDeg: deg, profileId: pid || undefined, rooms, year: new Date().getFullYear() })); } catch (e) { setErr((e as Error).message); } };
+  const run = async () => { setErr(''); try { setLive(false); setRec(await api.post('/api/fengshui', { facingDeg: deg, profileId: pid || undefined, rooms, shaQi, observations: obs, year: new Date().getFullYear() })); } catch (e) { setErr((e as Error).message); } };
   const r = rec?.result;
   return (
     <Screen title="阳宅风水" sub="住宅 · 办公 · 店铺">
       <Card>
         <LuopanView deg={deg} onChange={setDeg} />
         <P small soft style={{ textAlign: 'center', marginVertical: 6 }}>{t('手机平放、远离金属和电器，站在屋内面向大门（或主要采光面）方向。读数以磁北为准，与传统罗盘一致。')}</P>
-        <View style={[styles.row, { justifyContent: 'center' }]}><Btn primary={!live} title={live ? '停止读取罗盘' : '使用手机罗盘'} onPress={() => setLive(!live)} /></View>
+        <View style={[styles.row, { justifyContent: 'center' }]}>
+          <Btn primary={!live} title={live ? '停止读取罗盘' : '使用手机罗盘'} onPress={() => setLive(!live)} />
+          <Btn title="实景罗盘" onPress={() => { setLive(false); setAr('facing'); }} />
+        </View>
         <Field label="朝向（度，0 为正北）" keyboardType="decimal-pad" value={String(deg)} onChangeText={(v) => setDeg(Number(v) || 0)} />
       </Card>
-      <View style={styles.row}><Btn title="上传户型图" onPress={() => upload(false)} /><Btn title="拍照" onPress={() => upload(true)} /></View>
+      <ArCompassModal visible={!!ar} initial={deg} facingRef={ar === 'site' ? deg : undefined} slot={ar === 'site' ? { key: 'site', label: '室外环境与形煞', tip: '对准路冲、尖角、高压线等，照片会记下方位' } : undefined}
+        onUse={ar === 'facing' ? setDeg : undefined} onCapture={ar === 'site' ? site : undefined} onClose={() => setAr('')} />
+      <View style={styles.row}><Btn title="上传户型图" onPress={() => upload(false)} /><Btn title="拍户型图" onPress={() => upload(true)} /><Btn title="实景罗盘拍外景" onPress={() => setAr('site')} /></View>
+      {(obs.length > 0 || shaQi.length > 0) && (
+        <Card>
+          <H>{t('识别到的环境')}</H>
+          {obs.map((o, i) => <P key={`o${i}`} small>· {o}</P>)}
+          {shaQi.map((q, i) => <View key={`s${i}`} style={styles.row}><P small style={{ flex: 1, color: c.red }}>{q.type} {q.detail}</P><Btn small title="不对，删除" onPress={() => setShaQi(shaQi.filter((_, j) => j !== i))} /></View>)}
+        </Card>
+      )}
       {busy && <Loading />}
       {rooms.map((rm, i) => <View key={i} style={styles.row}><P small>{rm.name}：{rm.palace}</P><Btn small title="删除" onPress={() => setRooms(rooms.filter((_, j) => j !== i))} /></View>)}
       <ProfileSelect label="宅主（算命卦）" value={pid} onChange={setPid} />
@@ -322,18 +350,39 @@ export function XiangScreen() {
   );
 }
 
+const KIND_LABEL: Record<string, string> = { liuyao: '六爻', meihua: '梅花易数', hehun: '合婚', naming: '起名', fengshui: '阳宅风水', yinzhai: '阴宅风水', haoma: '号码吉凶', xiangxue: '相学', qimen: '奇门遁甲', liuren: '大六壬' };
+
 export function RecordsScreen({ navigation }: any) {
   const { t } = useApp();
-  const { data, loading } = useLoad(() => api.get('/api/records'), []);
+  const { data, loading, reload } = useLoad(() => api.get('/api/records'), []);
   return (
     <Screen title="记录" sub="卦例 · 报告 · 批注">
       {loading && <Loading />}
       {data && !data.length && <P soft>{t('还没有记录。起卦、合婚、起名、风水和相学的结果都会保存在这里。')}</P>}
       {(data || []).map((r: any) => (
-        <Pressable key={r.id} onPress={() => (['liuyao', 'meihua'].includes(r.kind) ? navigation.navigate('DivineResult', { id: r.id }) : undefined)}>
-          <Card><P>{r.title}</P><P small soft>{new Date(r.createdAt).toLocaleString()} · {r.kind}{r.feedback ? ` · ${r.feedback}` : ''}</P></Card>
+        <Pressable key={r.id} onPress={() => navigation.navigate(['liuyao', 'meihua'].includes(r.kind) ? 'DivineResult' : 'Record', { id: r.id })}
+          onLongPress={() => Alert.alert(t('删除'), r.title, [{ text: t('取消') }, { text: t('删除'), style: 'destructive', onPress: async () => { await api.del(`/api/records/${r.id}`); reload(); } }])}>
+          <Card><P>{r.title}</P><P small soft>{new Date(r.createdAt).toLocaleString()} · {t(KIND_LABEL[r.kind] || r.kind)}{r.feedback ? ` · ${r.feedback}` : ''}</P></Card>
         </Pressable>
       ))}
+      {!!data?.length && <P small soft>{t('长按一条记录可以删除。')}</P>}
+    </Screen>
+  );
+}
+
+/** 记录详情（通用）：吉凶一览、推演过程、规避方案与 AI 解读 */
+export function RecordScreen({ route }: any) {
+  const { t } = useApp();
+  const id = route.params.id;
+  const { data, error, loading } = useLoad(() => api.get(`/api/records/${id}`), [id]);
+  if (loading) return <Screen title="记录"><Loading /></Screen>;
+  if (error || !data) return <Screen title="记录"><Err msg={error} /></Screen>;
+  return (
+    <Screen title={KIND_LABEL[data.kind] || '记录'} sub={data.title}>
+      {!!data.input?.question && <P soft>{t('所问')}：{data.input.question}</P>}
+      {data.kind === 'yinzhai' && data.result?.photos?.length > 0 && <Card><H>{t('实景照片')}</H><YinPhotoWallM photos={data.result.photos} /></Card>}
+      {data.insight && <InsightCards insight={data.insight} mk={(itemKey, label, value, basis) => ({ kind: data.kind, refId: id, itemKey, label, value, basis })} />}
+      <Reading kind={data.kind} refId={id} label="AI 解读" />
     </Screen>
   );
 }

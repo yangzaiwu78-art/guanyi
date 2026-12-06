@@ -4,10 +4,11 @@ import {
   ALL_HEXAGRAMS, computeZiwei, FACE_FEATURES, PALM_FEATURES, QUESTION_CATEGORIES, SURNAME_STROKES, TRIGRAMS, ZERI_EVENTS, almanac, type BirthInput,
 } from '@yijing/engine';
 import { AppError } from '../errors';
+import { toHant } from '../hant';
 import {
   READING_KINDS, almanacMonth, baziReport, brandReq, buildReadingContext, calendarConvert, chatBaseContext, englishReq, extractJson, fengshuiReq, hehunReq,
   industries, insightOf, jieqiOfYear, liurenReq, liuyaoReq, meihuaReq, namingEvaluate, namingReq, normalizeProfile, parseDate, parseJsonArray, qimenReq,
-  qimenTopics, todayCN, xiangxueReq, zeriReq, ziweiWithInsight, need, yinzhaiReq, yinForms, haomaReq, haomaPick, type Dal, type NewRecord,
+  qimenTopics, todayCN, xiangxueReq, zeriReq, ziweiWithInsight, need, yinzhaiReq, yinForms, haomaReq, haomaPick, birthSensitivity, rectifyBirth, EVENT_TYPES, yinVisionContext, normalizeYinVision, type Dal, type NewRecord,
 } from '../domain';
 import { PROVIDER_PRESETS, listModels, streamChat, type ChatImage, type ChatMessage, type ProviderCfg } from '../ai/providers';
 import { composeSystem } from '../ai/prompts';
@@ -15,7 +16,7 @@ import { TIERS, tierOf } from '../ai/tiers';
 import { classifyInput, defaultKnowledge, retrieveFrom, type KnowledgeRow } from '../ai/safety';
 import { Library, validateBookFile, type BookStore } from '../books/library';
 import { bookIdOf, makeBook } from '../books/parse';
-import { bookChatContext } from '../books/chat';
+import { bookChatContext, classicsFor } from '../books/chat';
 
 /** 与 AsyncStorage / SecureStore 兼容的键值存储 */
 export interface KV { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> }
@@ -172,6 +173,10 @@ export function createLocalBackend(o: LocalOptions) {
   on('GET', '/api/profiles/:id/bazi', (_b, p, q) => baziReport(dal.birthOf(p.id), Number(q.get('year')) || todayCN().y, parseDate(q.get('date'))));
   on('GET', '/api/profiles/:id/ziwei', (_b, p, q) => ziweiWithInsight(computeZiwei(dal.birthOf(p.id), Number(q.get('year')) || todayCN().y)));
 
+  on('GET', '/api/profiles/:id/sensitivity', (_b, p) => birthSensitivity(dal.birthOf(p.id)));
+  on('POST', '/api/profiles/:id/rectify', (b, p) => rectifyBirth(dal.birthOf(p.id), Array.isArray(b.events) ? b.events.map((e: any) => ({ year: Number(e.year), type: String(e.type) })) : []));
+  on('GET', '/api/rectify/events', () => Object.entries(EVENT_TYPES).map(([k, v]) => ({ key: k, label: v.label })));
+
   // 起卦、排盘
   on('POST', '/api/liuyao', (b) => saveNew(liuyaoReq(b)));
   on('POST', '/api/meihua', (b) => saveNew(meihuaReq(b)));
@@ -253,6 +258,24 @@ export function createLocalBackend(o: LocalOptions) {
     } finally { if (['palm', 'face'].includes(kind)) assets.delete(String(b.assetId)); }
   });
 
+  on('POST', '/api/yinzhai/vision', async (b) => {
+    const list = (Array.isArray(b.photos) ? b.photos : []).slice(0, 8);
+    if (!list.length) throw new AppError(400, '请先拍摄或选择照片');
+    const metas: { slot: string; deg?: number }[] = [];
+    const images: { mime: string; data: string }[] = [];
+    for (const p of list) {
+      const a = assets.get(String(p?.assetId || ''));
+      if (!a) throw new AppError(404, '图片不存在或已过期，请重新上传');
+      images.push({ mime: a.mime, data: a.data });
+      metas.push({ slot: String(p.slot || 'other'), deg: Number.isFinite(Number(p.deg)) && p.deg !== null && p.deg !== '' ? Number(p.deg) : undefined });
+    }
+    const facing = Number.isFinite(Number(b.facingDeg)) ? Number(b.facingDeg) : undefined;
+    try {
+      const r = await runAI({ task: 'vision.yinzhai', context: yinVisionContext(metas, facing), messages: [{ role: 'user', content: `请按顺序识别这 ${images.length} 张照片。` }], images });
+      return { ...normalizeYinVision(extractJson(r.text), images.length), provider: r.provider, model: r.model };
+    } finally { for (const p of list) assets.delete(String(p?.assetId || '')); } // 本机模式：识别后即删除内存中的原图
+  });
+
   // 追问记录与收藏
   on('GET', '/api/conversations', (_b, _p, q) => { const ref = q.get('refId'); return db.conversations.filter((c) => !ref || c.refId === ref).slice(0, 100).map((c) => ({ id: c.id, title: c.title, anchor: c.anchor, createdAt: c.createdAt })); });
   on('GET', '/api/conversations/:id', (_b, p) => {
@@ -332,7 +355,9 @@ export function createLocalBackend(o: LocalOptions) {
       if (!mm) continue;
       const params: Record<string, string> = {};
       keys.forEach((k, i) => { params[k] = decodeURIComponent(mm[i + 1]); });
-      return clone(await h(clone(body) ?? {}, params, parseQuery(qs || ''))) as T;
+      const out = clone(await h(clone(body) ?? {}, params, parseQuery(qs || '')));
+      // 繁体界面：与服务器一致，把排盘数据转成繁体（用户输入的内容不转）
+      return (o.getLang() === 'zh-Hant' ? toHant(out) : out) as T;
     }
     throw new AppError(404, `本机模式不支持：${method} ${p}`);
   }
@@ -353,7 +378,9 @@ export function createLocalBackend(o: LocalOptions) {
         const cacheKey = keyOf(model?.enabled && model.apiKey && model.model ? model.model : 'template-v1');
         const cached = !body.force && db.readings.find((r) => r.cacheKey === cacheKey);
         if (cached) { onEvent({ type: 'delta', text: cached.content }); onEvent({ type: 'done', readingId: cached.id, cached: true, provider: cached.provider, model: cached.model }); return; }
-        const r = await runAI({ task, context, terms, messages: [{ role: 'user', content: '请开始解读。' }], signal: ac.signal, onDelta: (t) => onEvent({ type: 'delta', text: t }) });
+        // 有模型时附上相关古籍原文（离线模板不需要）
+        const classics = aiReady() ? await classicsFor(library, kind, context) : [];
+        const r = await runAI({ task, context: classics.length ? { ...(context as object), classics } : context, terms, messages: [{ role: 'user', content: '请开始解读。' }], signal: ac.signal, onDelta: (t) => onEvent({ type: 'delta', text: t }) });
         const rd: Reading = { id: newId('rd_'), cacheKey: keyOf(r.model), content: r.text, provider: r.provider, model: r.model, createdAt: Date.now() };
         db.readings = [rd, ...db.readings.filter((x) => x.cacheKey !== rd.cacheKey)].slice(0, 200);
         void persist();

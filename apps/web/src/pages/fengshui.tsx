@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { flyingStars, toTraditional } from '@yijing/engine';
+import { MOUNTAINS, flyingStars, toTraditional } from '@yijing/engine';
+import { ArCompass, prepareSensors } from '../arcompass';
 import { Luopan } from '../luopan';
 
 /** 繁体模式下服务端返回的宫名已转换，比较时两边统一转换 */
@@ -29,15 +30,17 @@ function FengshuiNew() {
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
-  const upload = async (file: File, purpose: 'floorplan' | 'site' | 'grave') => {
+  const [arSite, setArSite] = useState(false);
+  const upload = async (file: File | string, purpose: 'floorplan' | 'site' | 'grave', dir?: number) => {
     setErr(''); setBusy(t('正在上传并识别图片…'));
     try {
-      const dataUrl = await fileToDataUrl(file);
+      const dataUrl = typeof file === 'string' ? file : await fileToDataUrl(file);
       const a = await api.post('/api/assets', { purpose, dataUrl });
       setAssetIds((x) => [...x, a.id]);
-      const v = await api.post('/api/ai/vision', { kind: purpose === 'floorplan' ? 'floorplan' : 'site', assetId: a.id });
+      const where = dir !== undefined ? `${MOUNTAINS[Math.round(dir / 15) % 24]}方（${Math.round(dir)}°）` : '';
+      const v = await api.post('/api/ai/vision', { kind: purpose === 'floorplan' ? 'floorplan' : 'site', assetId: a.id, hint: where ? `照片朝${where}拍摄` : undefined });
       if (purpose === 'floorplan') setRooms(v.rooms || []);
-      else { setObs((o) => [...o, ...(v.observations || [])]); setShaQi((s) => [...s, ...(v.shaQi || [])]); }
+      else { setObs((o) => [...o, ...(v.observations || []).map((x: string) => (where ? `${where}：${x}` : x))]); setShaQi((s) => [...s, ...(v.shaQi || []).map((x: any) => (where ? { ...x, detail: `${x.detail || ''}（位于${where}）` } : x))]); }
     } catch (e) { setErr((e as Error).message); }
     setBusy('');
   };
@@ -61,6 +64,8 @@ function FengshuiNew() {
           <div className="row">
             <label className="btn">{t('上传户型图')}<input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0], 'floorplan')} /></label>
             <label className="btn">{t('上传室内外实景')}<input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0], 'site')} /></label>
+            <button type="button" onClick={async () => { await prepareSensors(); setArSite(true); }}>{t('实景罗盘拍外景')}</button>
+            {arSite && <ArCompass slot={{ key: 'site', label: '室外环境与形煞', tip: '对准路冲、尖角、高压线等，照片会记下方位' }} facingRef={deg} initial={deg} onCapture={(s) => upload(s.dataUrl, 'site', s.deg)} onClose={() => setArSite(false)} />}
           </div>
         ) : (
           <>

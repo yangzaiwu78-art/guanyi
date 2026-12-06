@@ -74,6 +74,23 @@ await step('生成命书', async () => {
   await page.waitForSelector('section:has(h2:has-text("综合命书")) >> text=这份解读有帮助吗', { timeout: 15000 });
 });
 
+await step('趋吉避凶要点、出生时间校验、过往事件推定时辰', async () => {
+  await page.waitForSelector('section.remedy h3:has-text("较顺的月份")');
+  const rt = await page.textContent('section.remedy');
+  if (!/贵人生肖/.test(rt) || !/～/.test(rt)) throw new Error('趋吉避凶要点缺少日期或贵人');
+  await page.waitForSelector('section:has(h2:has-text("出生时间校验"))');
+  const bc = await page.textContent('section:has(h2:has-text("出生时间校验"))');
+  if (!bc.includes('真太阳时')) throw new Error('未说明真太阳时换算');
+  await page.click('button:has-text("用过往事件校验出生时辰")');
+  const sec = page.locator('section:has(h2:has-text("出生时间校验"))');
+  const years = sec.locator('input[type=number]');
+  await years.nth(0).fill('2015'); await years.nth(1).fill('2012'); await years.nth(2).fill('2019');
+  await sec.locator('button:has-text("开始校验")').click();
+  await sec.locator('table tbody tr').first().waitFor({ timeout: 10000 });
+  if ((await sec.locator('table tbody tr').count()) < 5) throw new Error('候选时辰过少');
+  await shot(page, '02c-precision');
+});
+
 await step('第二份档案（女）', async () => {
   await page.goto(BASE + '/#/profiles?new=1');
   await page.fill('form input[maxlength="30"]', '李华');
@@ -113,6 +130,8 @@ await step('六爻摇卦', async () => {
   await page.waitForSelector('.yao-table', { timeout: 10000 });
   await page.waitForSelector('.judge-list li');
   await page.waitForSelector('text=应期参考');
+  const jt = await page.textContent('body');
+  if (!jt.includes('最近对应日期') && !jt.includes('难以确定')) throw new Error('应期未落到具体日期');
   await page.waitForSelector('.insight .plan');
   await page.click('button:has-text("生成解读")');
   await page.waitForSelector('.reading h2', { timeout: 15000 });
@@ -269,11 +288,17 @@ await step('风水罗盘页：二十四山、八宅、玄空飞星、八卦', as
   await page.waitForSelector('text=宫内三山');
   await page.selectOption('.field:has-text("宅主") select', { index: 1 });
   await page.waitForSelector('.compass-sum .chip:has-text("命")');
-  await page.click('.lp-ar-btn');
-  await page.waitForSelector('video.lp-ar-video');
-  await page.waitForFunction(() => { const v = document.querySelector('video.lp-ar-video'); return v && v.readyState >= 2; }, null, { timeout: 8000 });
   await shot(page, '16-compass');
+  // 实景罗盘：全屏摄像头 + 刻度带；桌面没有方向传感器，进入手动对准
   await page.click('.lp-ar-btn');
+  await page.waitForFunction(() => { const v = document.querySelector('.arc video'); return v && v.readyState >= 2; }, null, { timeout: 8000 });
+  await page.waitForSelector('.arc-status:has-text("手动对准")', { timeout: 5000 });
+  await page.click('.arc-fine button:has-text("+15°")');
+  await page.waitForSelector('.arc-big:has-text("乙")');
+  await page.click('.arc-fine button:has-text("-15°")');
+  await shot(page, '16b-ar-compass');
+  await page.click('.arc button:has-text("用作向首")');
+  await page.waitForSelector('.arc', { state: 'detached' });
   await page.click('button:has-text("用此坐向做完整风水分析")');
   await page.waitForSelector('.lp-text:has-text("酉山卯向")');
 });
@@ -464,6 +489,31 @@ await step('阴宅风水：坐向、水口、形峦 → 推演与方案', async 
   await shot(page, 'yinzhai-result');
   await page.goto(BASE + '/#/fengshui');
   await page.waitForSelector('text=阳宅风水');
+});
+
+await step('阴宅实景照片：实景罗盘按方位拍、识别、结果照片墙', async () => {
+  await page.goto(BASE + '/#/yinzhai');
+  await page.waitForSelector('.yin-photo');
+  await page.locator('.yin-photo').first().locator('button:has-text("实景拍摄")').click();
+  await page.waitForFunction(() => { const v = document.querySelector('.arc video'); return v && v.readyState >= 2; }, null, { timeout: 8000 });
+  await page.click('.arc-shutter');
+  await page.waitForSelector('.arc-review img');
+  await page.click('.arc-review button:has-text("使用这张")');
+  await page.waitForSelector('.yin-photo.has figcaption:has-text("前方（向首）")');
+  await page.locator('.yin-photo').nth(5).locator('button:has-text("实景拍摄")').click(); // 水口
+  await page.waitForFunction(() => { const v = document.querySelector('.arc video'); return v && v.readyState >= 2; }, null, { timeout: 8000 });
+  for (let i = 0; i < 5; i++) await page.click('.arc-fine button:has-text("-15°")');
+  await page.click('.arc-shutter');
+  await page.click('.arc-review button:has-text("使用这张")');
+  await page.click('button:has-text("识别这 2 张照片")');
+  await page.waitForSelector('.yin-vision', { timeout: 15000 });
+  await page.click('button:has-text("开始分析")');
+  await page.waitForSelector('.ring-grid', { timeout: 10000 }); // 已进入结果页（水口照片定了局）
+  await page.waitForSelector('h3:text-is("实景照片")');
+  if ((await page.locator('.yin-photo.has img').count()) !== 2) throw new Error('结果页应有 2 张照片');
+  const rt = await page.textContent('body');
+  if (!rt.includes('水局')) throw new Error('水口照片（乙方）应定为水局');
+  await shot(page, '22-yinzhai-photos');
 });
 
 await step('繁体与英文', async () => {

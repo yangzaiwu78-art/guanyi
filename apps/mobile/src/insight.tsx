@@ -1,6 +1,6 @@
 // 手机端：吉凶一览 · 推演过程 · 趋吉避凶方案
 import React, { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { InteractionManager, Pressable, Text, View } from 'react-native';
 import { Ask, Card, H, P, SERIF, TxNote, api, navRef, styles, useApp, useTx } from './core';
 
 // 同一批条目只请求一次
@@ -11,10 +11,13 @@ function useBookRefs(kind: string, items: string[]) {
   useEffect(() => {
     if (!items.length) return;
     let live = true;
-    let p = refsCache.get(key);
-    if (!p) { p = api.post<any[][]>('/api/books/refs', { kind, items }).catch(() => items.map(() => [])); refsCache.set(key, p); if (refsCache.size > 40) refsCache.delete(refsCache.keys().next().value!); }
-    p.then((d) => live && setData(d));
-    return () => { live = false; };
+    // 等页面动画和首屏渲染结束再查（第一次要读入书目索引，避免打开命盘时卡一下）
+    const task = InteractionManager.runAfterInteractions(() => {
+      let p = refsCache.get(key);
+      if (!p) { p = api.post<any[][]>('/api/books/refs', { kind, items }).catch(() => items.map(() => [])); refsCache.set(key, p); if (refsCache.size > 40) refsCache.delete(refsCache.keys().next().value!); }
+      p.then((d) => live && setData(d));
+    });
+    return () => { live = false; task.cancel(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return data;

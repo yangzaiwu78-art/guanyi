@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { deepTraditional, luopanReading, luopanRings, MOUNTAINS, type LuopanRing } from '@yijing/engine';
 import { useApp } from './lib';
+import { ArCompass, prepareSensors } from './arcompass';
 
 const R = 290;
 const EL_VAR: Record<string, string> = { 木: 'var(--mu)', 火: 'var(--huo)', 土: 'var(--tu)', 金: 'var(--jin)', 水: 'var(--shui)' };
@@ -116,22 +117,9 @@ export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) =
   const [live, setLive] = useState(false);
   const [big, setBig] = useState(false);
   const [msg, setMsg] = useState('');
-  // 实景模式：摄像头画面在下，罗盘半透明叠在上面（画面只在本机显示，不上传）
-  const [ar, setAr] = useState<MediaStream | null>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  useEffect(() => { if (videoRef.current && ar) videoRef.current.srcObject = ar; }, [ar]);
-  useEffect(() => () => ar?.getTracks().forEach((tr) => tr.stop()), [ar]);
-  const toggleAr = async () => {
-    if (ar) { ar.getTracks().forEach((tr) => tr.stop()); setAr(null); return; }
-    setMsg('');
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('nomedia');
-      const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-      setAr(st); setRotate(true);
-      if (!live) startLive();
-      setMsg(t('实景模式：手机竖直拿稳，摄像头对准门外（向首）方向；罗盘已切换为「向在上」。画面只在本机显示，不会上传。'));
-    } catch { setMsg(t('无法打开摄像头：请在浏览器或系统设置里允许使用摄像头，或改用手机 App。')); }
-  };
+  // 实景罗盘：全屏摄像头 + 刻度带，摄像头所对即为向
+  const [ar, setAr] = useState(false);
+  const openAr = async () => { await prepareSensors(); setLive(false); setAr(true); };
   const svgRef = useRef<SVGSVGElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -205,9 +193,9 @@ export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) =
 
   return (
     <div className="lp">
-      <div className={`lp-dial-wrap ${big ? 'big' : ''} ${ar ? 'ar' : ''}`}>
+      {ar && <ArCompass initial={deg} onUse={(d) => set(d)} onClose={() => setAr(false)} />}
+      <div className={`lp-dial-wrap ${big ? 'big' : ''}`}>
         <div className="lp-scroll" ref={scrollRef}>
-        {ar && <video ref={videoRef} className="lp-ar-video" autoPlay playsInline muted />}
         <svg ref={svgRef} viewBox={`${-R - 14} ${-R - 14} ${2 * R + 28} ${2 * R + 28}`} className="lp-dial" role="slider" tabIndex={0}
           aria-label={t('罗盘：朝向 {d} 度', { d: deg })} aria-valuemin={0} aria-valuemax={360} aria-valuenow={deg} aria-valuetext={`${r.text} ${deg}°`}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onKeyDown={onKey}>
@@ -240,7 +228,7 @@ export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) =
           <button type="button" aria-pressed={rotate} onClick={() => setRotate(true)}>{t('向在上')}</button>
         </div>
         <button type="button" className="lp-zoom-btn" onClick={() => setBig(!big)} aria-pressed={big}>{big ? t('缩小盘面') : t('放大盘面')}</button>
-        <button type="button" className="lp-ar-btn" onClick={toggleAr} aria-pressed={!!ar}>{ar ? t('关闭实景') : t('实景模式')}</button>
+        <button type="button" className="lp-ar-btn" onClick={openAr}>{t('实景罗盘')}</button>
       </div>
 
       <div className="lp-side">

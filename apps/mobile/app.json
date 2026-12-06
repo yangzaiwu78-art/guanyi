@@ -11,10 +11,10 @@
       "bundleIdentifier": "com.example.guanyi",
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "用于拍摄手相、面相、户型或住宅照片进行识别，照片仅在你确认后上传。",
-        "NSPhotoLibraryUsageDescription": "用于选择手相、面相、户型或住宅照片进行识别。",
-        "NSLocationWhenInUseUsageDescription": "用于罗盘的磁偏角校正，不会保存你的位置。",
-        "NSMotionUsageDescription": "用于手机罗盘测量房屋朝向和摇一摇起卦。",
+        "NSCameraUsageDescription": "用于实景罗盘，以及拍摄手相、面相、户型、住宅或墓地照片进行识别，照片仅在你确认后上传。",
+        "NSPhotoLibraryUsageDescription": "用于选择手相、面相、户型、住宅或墓地照片进行识别。",
+        "NSLocationWhenInUseUsageDescription": "用于读取手机罗盘方向（iOS 系统要求），不会保存或上传你的位置。",
+        "NSMotionUsageDescription": "用于手机罗盘、实景罗盘的水平仪和摇一摇起卦。",
         "UIViewControllerBasedStatusBarAppearance": false,
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -37,14 +37,14 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "用于选择手相、面相、户型或住宅照片进行识别。",
-          "cameraPermission": "用于拍摄手相、面相、户型或住宅照片进行识别。"
+          "photosPermission": "用于选择手相、面相、户型、住宅或墓地照片进行识别。",
+          "cameraPermission": "用于拍摄手相、面相、户型、住宅或墓地照片进行识别。"
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "用于罗盘的磁偏角校正，不会保存你的位置。"
+          "locationWhenInUsePermission": "用于读取手机罗盘方向（iOS 系统要求），不会保存或上传你的位置。"
         }
       ],
       "expo-secure-store",
@@ -59,7 +59,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "用于风水罗盘的实景模式：把罗盘叠在摄像头画面上看坐向，画面不会上传或保存。"
+          "cameraPermission": "用于实景罗盘：在摄像头画面上看坐向，并按方位拍摄住宅、墓地照片。照片只在你点「识别」时上传。"
         }
       ],
       "expo-asset"

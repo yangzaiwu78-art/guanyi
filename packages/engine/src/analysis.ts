@@ -1,6 +1,6 @@
 // 命局分析：五行力量、日主旺衰、格局、喜用神（扶抑/调候/通关）、性格；流年流月流日评分
 import {
-  BRANCHES, BRANCH_ELEMENT, ELEMENTS, ELEMENT_COLOR, ELEMENT_DIRECTION, ELEMENT_NUMBER, HIDDEN_STEMS, STEMS, STEM_ELEMENT, TEN_GOD_GROUP,
+  BRANCHES, BRANCH_ELEMENT, ELEMENTS, ELEMENT_COLOR, ELEMENT_DIRECTION, ELEMENT_NUMBER, HIDDEN_STEMS, SANHE, STEMS, STEM_ELEMENT, TEN_GOD_GROUP,
   branchRelations, controlledBy, controls, ganzhiName, generatedBy, generates, mod, nayin, stemRelations, tenGod, type Element, type TenGod,
 } from './constants';
 import type { BaziChart } from './bazi';
@@ -53,10 +53,33 @@ export function analyzeBazi(chart: BaziChart): BaziAnalysis {
   const dmEl = chart.dayMaster.element;
   const score: Record<Element, number> = { 木: 0, 火: 0, 土: 0, 金: 0, 水: 0 };
   const basis: string[] = [];
-  for (const p of chart.pillars) {
-    score[p.stemElement] += 1;
+  // 旺相休囚死：月令当令者旺，令生者相，生令者休，克令者囚，令克者死
+  const monthEl = BRANCH_ELEMENT[chart.pillars[1].branch];
+  const seasonF = (e: Element) => (e === monthEl ? 1.15 : generates(monthEl) === e ? 1.08 : generates(e) === monthEl ? 0.96 : controls(e) === monthEl ? 0.92 : 0.88);
+  // 地支相冲（相邻两柱）：两支力量受损；三合、三会成局：该五行力量大增
+  const ps0 = chart.pillars;
+  const branchF = ps0.map(() => 1);
+  for (let i = 0; i + 1 < ps0.length; i++) {
+    if (branchRelations(ps0[i].branch, ps0[i + 1].branch).includes('冲')) {
+      branchF[i] *= ps0[i].key === 'month' ? 0.9 : 0.8;
+      branchF[i + 1] *= ps0[i + 1].key === 'month' ? 0.9 : 0.8;
+      basis.push(`${ps0[i].label}${ps0[i].branchName}与${ps0[i + 1].label}${ps0[i + 1].branchName}相冲，两支力量受损`);
+    }
+  }
+  for (const p of ps0) {
+    score[p.stemElement] += 1 * seasonF(p.stemElement);
     const mult = p.key === 'month' ? 3 : 1;
-    for (const h of p.hidden) score[h.element] += h.weight * mult;
+    const bf = branchF[ps0.indexOf(p)];
+    for (const h of p.hidden) score[h.element] += h.weight * mult * bf * seasonF(h.element);
+  }
+  const brs = new Set(ps0.map((p) => p.branch));
+  for (const g of SANHE) if (g.branches.every((b) => brs.has(b))) { score[g.element] += 1.5; basis.push(`地支${g.branches.map((b) => BRANCHES[b]).join('')}三合${g.element}局，${g.element}势大增`); }
+  for (const g of SANHUI) if (g.branches.every((b) => brs.has(b))) { score[g.element] += 1.8; basis.push(`地支${g.branches.map((b) => BRANCHES[b]).join('')}三会${g.element}方，${g.element}势极旺`); }
+  // 半合（含月令的生地或墓地与旺地）
+  for (const g of SANHE) {
+    const [sheng, wang, mu] = g.branches;
+    const mb = chart.pillars[1].branch;
+    if (!g.branches.every((b) => brs.has(b)) && brs.has(wang) && (brs.has(sheng) || brs.has(mu)) && [sheng, wang, mu].includes(mb)) { score[g.element] += 0.6; basis.push(`月令参与${BRANCHES[wang]}${brs.has(sheng) ? BRANCHES[sheng] : BRANCHES[mu]}半合${g.element}局`); }
   }
   const total = ELEMENTS.reduce((s, e) => s + score[e], 0);
   const elements = ELEMENTS.map((e) => ({ element: e, score: round2(score[e]), percent: Math.round((score[e] / total) * 100), tenGodGroup: groupOf(dmEl, e) }));
@@ -64,6 +87,7 @@ export function analyzeBazi(chart: BaziChart): BaziAnalysis {
 
   // 旺衰
   const support = score[dmEl] + score[generatedBy(dmEl)];
+  const adjNotes = basis.splice(0);
   const ratio = support / total;
   const month = chart.pillars[1];
   const monthMain = STEM_ELEMENT[HIDDEN_STEMS[month.branch][0]];
@@ -74,7 +98,7 @@ export function analyzeBazi(chart: BaziChart): BaziAnalysis {
   basis.push(`月令${month.branchName}，本气${STEMS[HIDDEN_STEMS[month.branch][0]]}${monthMain}，${deLing ? '得令' : '失令'}`);
   basis.push(deDi ? '地支有根（通根）' : '地支无根或根气弱');
   basis.push(`天干${stemSupport}个比印帮扶，${deShi ? '得势' : '不得势'}`);
-  basis.push(`生扶（同类${round2(score[dmEl])} + 印${round2(score[generatedBy(dmEl)])}）占全局 ${Math.round(ratio * 100)}%`);
+  basis.push(`生扶（同类${round2(score[dmEl])} + 印${round2(score[generatedBy(dmEl)])}）占全局 ${Math.round(ratio * 100)}%（已计旺相休囚死${adjNotes.length ? '、' + adjNotes.join('；') : ''}）`);
   let level: StrengthResult['level'];
   if (ratio >= 0.8 && deLing) level = '从强';
   else if (ratio <= 0.15 && !deLing && !deDi) level = '从弱';
@@ -148,13 +172,17 @@ function computeYongshen(chart: BaziChart, score: Record<Element, number>, st: S
   }
   methods.push(fy);
 
-  // 调候（简化版：冬寒喜火，夏燥喜水）
+  // 调候：按《穷通宝鉴》十干分月取用
   const mb = chart.pillars[1].branch;
   const winter = [11, 0, 1].includes(mb), summer = [5, 6, 7].includes(mb);
-  let th: YongshenMethod;
-  if (winter) th = { method: '调候', applicable: true, yong: ['火'], xi: ['木'], ji: ['水'], basis: `生于${BRANCHES[mb]}月，天寒地冻，${['金', '水'].includes(dmEl) ? '金寒水冷尤需' : '需'}丙丁火暖局，木为火之源` };
-  else if (summer) th = { method: '调候', applicable: true, yong: ['水'], xi: ['金'], ji: ['火'], basis: `生于${BRANCHES[mb]}月，炎热燥烈，${['木', '火', '土'].includes(dmEl) ? '木火土燥尤需' : '需'}壬癸水润局，金为水之源` };
-  else th = { method: '调候', applicable: false, yong: [], xi: [], ji: [], basis: `生于${BRANCHES[mb]}月，寒暖适中，调候不是首要` };
+  const thStems = TIAOHOU[chart.dayMaster.stem][mod(mb - 2, 12)];
+  const thEls = uniq([...thStems].map((c) => STEM_ELEMENT[STEMS.indexOf(c as any)]));
+  const MONTH_NAMES = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+  const th: YongshenMethod = {
+    method: '调候', applicable: true, yong: thEls.slice(0, 1), xi: thEls.slice(1).filter((e) => e !== thEls[0]),
+    ji: [controlledBy(thEls[0])].filter((e) => !thEls.includes(e)),
+    basis: `《穷通宝鉴》：${MONTH_NAMES[mod(mb - 2, 12)]}${STEMS[chart.dayMaster.stem]}${dmEl}，取${[...thStems].join('、')}（${[...thStems].map((c) => STEM_ELEMENT[STEMS.indexOf(c as any)]).join('')}）${winter ? '；冬月寒冻，调候尤急' : summer ? '；夏月炎燥，调候尤急' : ''}`,
+  };
   methods.push(th);
 
   // 通关：两行相战且都旺
@@ -169,18 +197,45 @@ function computeYongshen(chart: BaziChart, score: Record<Element, number>, st: S
   }
   methods.push(tg);
 
-  // 选择：调候急迫（金水冬生、木火土夏生）优先；两强相战取通关；否则扶抑
+  // 选择：调候急迫（金水冬生、木火土夏生）优先；扶抑与调候所取一致时从之；两强相战且不违扶抑才取通关；否则扶抑
   let chosen: YongshenMethod = fy;
-  if (th.applicable && ((winter && ['金', '水'].includes(dmEl)) || (summer && ['木', '火', '土'].includes(dmEl))) && !['从强', '从弱'].includes(st.level)) chosen = th;
-  else if (tg.applicable && st.level === '中和') chosen = tg;
+  let why = '';
+  const urgent = ((winter && ['金', '水'].includes(dmEl)) || (summer && ['木', '火', '土'].includes(dmEl))) && !['从强', '从弱'].includes(st.level);
+  // 冬生金水、夏生木火土：调候为急，以《穷通宝鉴》所取为用；其余以扶抑为主，调候所取作喜神参考
+  if (urgent && th.yong[0] && (!fy.ji.includes(th.yong[0]) || (winter ? th.yong[0] === '火' : th.yong[0] === '水'))) { chosen = th; why = '寒暖燥湿为急，先调候'; }
+  else if (fy.yong[0] && fy.yong[0] === th.yong[0]) { chosen = fy; why = '扶抑与调候所取相同，取用最为可靠'; }
+  else if (tg.applicable && st.level === '中和' && !fy.ji.includes(tg.yong[0])) { chosen = tg; why = '日主中和而两行相战，以通关为先'; }
+  else why = tg.applicable && st.level === '中和' ? `虽有两行相战，但通关之${tg.yong[0]}为扶抑所忌，仍从扶抑` : '以日主强弱定喜忌';
   const yong = chosen.yong;
-  const xi = uniq([...chosen.xi, ...fy.yong, ...fy.xi]).filter((e) => !yong.includes(e) && !chosen.ji.includes(e));
-  const ji = uniq(chosen.ji.filter((e) => !yong.includes(e)));
+  // 克用神之五行不能为喜，只能为忌；其余方法所取若与用神不冲突，作喜神参考
+  const enemy = yong[0] ? controlledBy(yong[0]) : undefined;
+  const ji = uniq([...chosen.ji, ...(enemy ? [enemy] : [])]).filter((e) => !yong.includes(e));
+  const xi = uniq([...chosen.xi, ...fy.yong, ...fy.xi, ...th.yong]).filter((e) => !yong.includes(e) && !ji.includes(e));
+  const agree = methods.filter((m) => m.applicable && m.yong[0] === yong[0]).map((m) => m.method);
+  chosen.basis += `（${why}${agree.length > 1 ? `；${agree.join('、')}均取${yong[0]}` : ''}）`;
   const summary = `取${chosen.method}法：用神${yong.join('、')}${xi.length ? '，喜' + xi.join('、') : ''}${ji.length ? '，忌' + ji.join('、') : ''}`;
   return { yong, xi, ji, chosen: chosen.method, methods, summary };
 }
 
 const uniq = <T,>(a: T[]) => [...new Set(a)];
+/** 三会方 */
+const SANHUI: { branches: number[]; element: Element }[] = [{ branches: [2, 3, 4], element: '木' }, { branches: [5, 6, 7], element: '火' }, { branches: [8, 9, 10], element: '金' }, { branches: [11, 0, 1], element: '水' }];
+/**
+ * 《穷通宝鉴》调候用神（十干 × 正月至十二月，寅至丑），按书中先后次序。
+ * 已与书中各月原文逐条核对（见 packages/core/test/accuracy.test.ts 中的校对测试）。
+ */
+export const TIAOHOU: string[][] = [
+  ['丙癸', '庚丙丁戊己', '庚壬', '癸丁庚', '癸丁庚', '丁庚癸', '庚丁壬', '庚丁丙', '庚甲丁壬癸', '庚丁丙戊', '丁庚丙', '庚丁'],
+  ['丙癸', '丙癸', '癸丙戊', '癸', '癸丙', '癸丙', '丙癸己', '癸丙丁', '癸辛', '丙戊', '丙', '丙'],
+  ['壬庚', '壬己', '壬甲', '壬癸庚', '壬庚', '壬庚', '壬戊', '壬癸', '甲壬', '甲戊庚壬', '壬戊己', '壬甲'],
+  ['甲庚', '庚甲', '甲庚', '甲庚', '壬庚癸', '甲壬庚', '甲庚丙戊', '甲庚丙戊', '甲庚戊', '甲庚', '甲庚', '甲庚'],
+  ['丙甲癸', '丙甲癸', '甲丙癸', '甲丙癸', '壬甲丙', '癸丙甲', '丙癸甲', '丙癸', '甲丙癸', '甲丙', '丙甲', '丙甲'],
+  ['丙庚甲', '甲癸丙', '丙癸甲', '癸丙', '癸丙', '癸丙', '丙癸', '丙癸', '甲丙癸', '丙甲戊', '丙甲戊', '丙甲戊'],
+  ['戊甲壬丙丁', '丁甲庚丙', '甲丁壬癸', '壬戊丙丁', '壬癸', '丁甲', '丁甲', '丁甲丙', '甲壬', '丁丙', '丁甲丙', '丙丁甲'],
+  ['己壬庚', '壬甲', '壬甲', '壬甲癸', '壬己癸', '壬庚甲', '壬甲戊', '壬甲', '壬甲', '壬丙', '丙戊壬甲', '丙壬戊己'],
+  ['庚丙戊', '戊辛庚', '甲庚', '壬辛庚癸', '癸庚辛', '辛甲', '戊丁', '甲庚', '甲丙', '戊丙庚', '戊丙', '丙丁甲'],
+  ['辛丙', '庚辛', '丙辛甲', '辛', '庚辛壬癸', '庚辛', '丁', '辛丙', '辛甲壬癸', '庚辛戊丁', '丙辛', '丙丁'],
+];
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const maxOf = (s: Record<Element, number>, es: Element[]) => es.reduce((m, e) => (s[e] > s[m] ? e : m), es[0]);
 

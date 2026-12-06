@@ -22,3 +22,23 @@ export async function bookChatContext(lib: Library, dal: Dal | null, anchor: any
   }
   return base;
 }
+
+/** 给 AI 解读附上相关古籍原文（只取文字本，不取 OCR 扫描本），让引用有据可查 */
+export async function classicsFor(lib: Library, kind: string, context: any, limit = 4) {
+  try {
+    const ins = context?.insight;
+    const texts: string[] = ins ? [...(ins.derivation || []).map((d: any) => `${d.step} ${d.result} ${d.basis || ''}`), ...(ins.good || []).map((g: any) => g.text), ...(ins.bad || []).map((b: any) => b.text)] : [];
+    if (context?.analysis?.yongshen?.methods) texts.push(...context.analysis.yongshen.methods.map((m: any) => m.basis));
+    if (!texts.length) return [];
+    const hits = (await lib.lookup({ text: texts.join('。').slice(0, 2000), kind, limit: limit * 3 })).filter((h) => !h.ocr);
+    const out: { book: string; chapter: string; text: string }[] = [];
+    for (const h of hits) {
+      if (out.length >= limit || out.some((o) => o.book === h.title && o.chapter === h.chapterTitle)) continue;
+      try {
+        const { chapter } = await lib.chapter(h.bookId, h.chapter);
+        out.push({ book: h.title, chapter: h.chapterTitle, text: chapter.paras[h.para]?.t.slice(0, 360) || h.snippet });
+      } catch { /* 书已删除 */ }
+    }
+    return out;
+  } catch { return []; }
+}

@@ -12,7 +12,7 @@ import { YinzhaiScreen } from './screens/yinzhai';
 import { AlmanacScreen, BaziScreen, DivineResultScreen, DivineScreen, HomeScreen } from './screens/main';
 import { CompassScreen } from './screens/compass';
 import { ShishiScreen } from './screens/shishi';
-import { ZiweiScreen, FengshuiScreen, HehunScreen, MeScreen, NamingScreen, ProfilesScreen, RecordsScreen, ToolsScreen, XiangScreen } from './screens/tools';
+import { ZiweiScreen, FengshuiScreen, HehunScreen, MeScreen, NamingScreen, ProfilesScreen, RecordScreen, RecordsScreen, ToolsScreen, XiangScreen } from './screens/tools';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -54,6 +54,7 @@ function Root() {
         <Stack.Screen name="Xiang" component={XiangScreen} options={{ title: t('相学') }} />
         <Stack.Screen name="Profiles" component={ProfilesScreen} options={{ title: t('档案') }} />
         <Stack.Screen name="Records" component={RecordsScreen} options={{ title: t('记录') }} />
+        <Stack.Screen name="Record" component={RecordScreen} options={{ title: t('记录') }} />
         <Stack.Screen name="Books" component={BooksScreen} options={{ title: t('典籍书房') }} />
         <Stack.Screen name="Book" component={BookScreen} options={{ title: t('典籍') }} />
         <Stack.Screen name="Reader" component={ReaderScreen} options={{ title: t('原文') }} />

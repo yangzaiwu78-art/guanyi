@@ -2,10 +2,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import * as Location from 'expo-location';
-import { CameraView, useCameraPermissions } from 'expo-camera';
 import { MOUNTAINS, MOUNTAIN_ELEMENT, STAR_NAMES, bazhai, flyingStars, luopanReading, guaYearOf, jdnFromLunar, lifeGua, mountainOf, periodOf, ymdFromJdn } from '@yijing/engine';
 import { Btn, Card, Choice, Err, Field, H, P, SERIF, Screen, Seg, TxNote, elColor, styles, useApp, useTx } from '../core';
 import { LuopanView, headingThrottle } from '../luopan';
+import { ArCompassModal } from '../arcompass';
 
 const GRID = ['巽', '离', '坤', '震', '中', '兑', '艮', '坎', '乾'];
 
@@ -21,13 +21,6 @@ export function CompassScreen() {
   const [built, setBuilt] = useState('');
   const [cell, setCell] = useState('');
   const [ar, setAr] = useState(false);
-  const [camPerm, requestCam] = useCameraPermissions();
-  const toggleAr = async () => {
-    if (ar) { setAr(false); return; }
-    const p = camPerm?.granted ? camPerm : await requestCam();
-    if (!p?.granted) { setErr(t('无法打开摄像头：请在浏览器或系统设置里允许使用摄像头，或改用手机 App。')); return; }
-    setAr(true); setLive(true);
-  };
   useEffect(() => {
     if (!live) return;
     let sub: Location.LocationSubscription | undefined;
@@ -55,12 +48,13 @@ export function CompassScreen() {
   return (
     <Screen title="罗盘" sub="二十四山 · 八宅 · 玄空飞星">
       <Card>
-        <LuopanView deg={deg} onChange={setDeg} background={ar ? <CameraView style={{ flex: 1 }} facing="back" /> : undefined} />
+        <ArCompassModal visible={ar} initial={deg} onUse={setDeg} onClose={() => setAr(false)} />
+        <LuopanView deg={deg} onChange={setDeg} />
         <View style={[styles.row, { justifyContent: 'center', marginTop: 6 }]}>
           <Btn primary={!live} title={live ? '停止读取罗盘' : '使用手机罗盘'} onPress={() => setLive(!live)} />
-          <Btn title={ar ? '关闭实景' : '实景模式'} onPress={toggleAr} />
+          <Btn title="实景罗盘" onPress={() => { setLive(false); setAr(true); }} />
         </View>
-        {ar && <P small soft style={{ textAlign: 'center' }}>{t('实景模式：手机竖直拿稳，摄像头对准门外（向首）方向；罗盘已切换为「向在上」。画面只在本机显示，不会上传。')}</P>}
+        <P small soft style={{ textAlign: 'center' }}>{t('实景罗盘：手机竖直拿稳，摄像头对准门外（向首），可锁定读数、拍照留证。')}</P>
         <P small soft style={{ textAlign: 'center' }}>{t('手机平放、远离金属和电器，站在屋内面向大门（或主要采光面）方向。读数以磁北为准，与传统罗盘一致。')}</P>
         <Err msg={err} />
       </Card>

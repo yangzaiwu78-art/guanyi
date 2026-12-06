@@ -528,3 +528,35 @@ test('书房：导入 TXT / 文字版 PDF / 扫描版 PDF（OCR），查原文�
   assert.equal((await api('GET', `/api/books/${j2.bookId}/chapters/1`)).status, 404);
   assert.equal((await api('DELETE', '/api/admin/books/zhouyi', undefined, admin)).status, 400);
 });
+
+test('阴宅实景照片：多张照片一次识别（离线模板），带方位与缩略图保存，水口按照片方位自动定局', async () => {
+  const png = 'data:image/png;base64,' + Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a5b30000000049454e44ae426082', 'hex').toString('base64');
+  const a1 = await api('POST', '/api/assets', { purpose: 'grave', dataUrl: png }, admin);
+  const a2 = await api('POST', '/api/assets', { purpose: 'grave', dataUrl: png }, admin);
+  assert.equal((await api('POST', '/api/yinzhai/vision', { photos: [] }, admin)).status, 400);
+  assert.equal((await api('POST', '/api/yinzhai/vision', { photos: [{ assetId: 'as_nope', slot: 'front' }] }, admin)).status, 404);
+  const v = await api('POST', '/api/yinzhai/vision', { facingDeg: 180, photos: [{ assetId: a1.data.id, slot: 'front', deg: 181 }, { assetId: a2.data.id, slot: 'waterExit', deg: 105 }] }, admin);
+  assert.equal(v.status, 200, JSON.stringify(v.data));
+  assert.equal(v.data.photos.length, 2);
+  assert.ok(typeof v.data.forms === 'object' && Array.isArray(v.data.sha));
+  const thumb = png;
+  const r = await api('POST', '/api/yinzhai', {
+    facingDeg: 180, year: 2027, forms: { kaoshan: true },
+    photos: [{ slot: 'front', deg: 181, thumb, observations: ['前方开阔'] }, { slot: 'waterExit', deg: 105, thumb }, { slot: 'left', deg: 270, thumb }, { slot: 'bogus', deg: 1 }],
+    photoSha: [{ type: '电塔高压线', detail: '右前方约百米', slot: 'right', deg: 225 }],
+  }, admin);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const res = r.data.result;
+  assert.equal(res.photos.length, 3); // 无效位置被丢弃
+  assert.equal(res.photos[0].mountain, '午');
+  assert.equal(res.photos[0].role, '前方（向首）');
+  assert.ok(res.photos[0].thumb.startsWith('data:image/png'));
+  assert.equal(res.waterExit, '乙'); // 未手选水口：取「水口」照片方位（105° 乙山）定为水局
+  assert.equal(res.ju, '水');
+  assert.ok(res.findings.some((f: any) => f.aspect === '照片方位' && f.text.includes('左侧')), '左侧照片朝西拍，与坐南朝北推算的东方不符');
+  assert.ok(res.findings.some((f: any) => f.aspect.startsWith('形煞') && f.text.includes('电塔')));
+  assert.ok(r.data.insight.plan.length >= 1);
+  // AI 解读上下文不含缩略图
+  const rd = await sse('/api/ai/reading', { kind: 'yinzhai', recordId: r.data.id }, admin);
+  assert.ok(!rd.text.includes('base64'));
+});

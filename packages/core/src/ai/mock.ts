@@ -21,7 +21,7 @@ export async function* mockChat(r: ChatRequest): AsyncGenerator<string> {
   let ctx: any = {};
   try { ctx = JSON.parse(tag(r.system, 'context') || '{}'); } catch { /* ignore */ }
   const last = r.messages[r.messages.length - 1]?.content || '';
-  let text = withInsight(task, build(task, ctx, last), ctx.insight);
+  let text = withInsight(task, build(task, ctx, last), ctx.insight, ctx.remedy);
   if (lang === 'zh-Hant') text = toTraditional(text);
   if (lang === 'en' && !task.startsWith('vision')) text = `*(Offline template reading — configure an AI model in the admin panel for full English readings.)*\n\n` + text;
   // 模拟流式输出
@@ -39,6 +39,8 @@ function build(task: string, c: any, question: string): string {
       return JSON.stringify({ features: { faceShape: 'oval', santing: 'balanced', forehead: 'broad', eyebrows: 'long_smooth', eyes: 'bright', nose: 'straight_high', mouth: 'upturned', ears: 'thick_lobe', chin: 'round_full' }, confidence: 0.3, notes: '离线模板无法真正识别图片，以下为示例特征，请逐项确认修改。' });
     case 'vision.floorplan':
       return JSON.stringify({ rooms: [{ name: '客厅', palace: '中' }, { name: '主卧', palace: '坎' }, { name: '厨房', palace: '震' }, { name: '卫生间', palace: '坤' }], door: '离', notes: '离线模板无法真正识别户型图，请在下方手动标注各房间所在方位。' });
+    case 'vision.yinzhai':
+      return JSON.stringify({ photos: (c.photos || []).map((_: any, i: number) => ({ index: i + 1, observations: [] })), forms: {}, sha: [], notes: '离线模板无法识别照片内容。照片已按方位保存，请对照照片在下方逐项勾选形峦，或在「我的 → 模型设置」选择看图模型后再识别。' });
     case 'vision.site':
       return JSON.stringify({ observations: ['离线模板无法识别照片内容，请手动描述周边环境（来龙、靠山、水流、道路）。'], shaQi: [] });
     case 'util.translate': return '[]'; // 离线模板不能翻译
@@ -65,7 +67,7 @@ function build(task: string, c: any, question: string): string {
 }
 
 /** 有 insight 时，补上推演过程、吉凶一览、趋吉避凶方案（插在「依据」行之前） */
-function withInsight(task: string, text: string, ins: any) {
+function withInsight(task: string, text: string, ins: any, rk?: any) {
   if (!ins || !task.startsWith('reading.') || task === 'reading.daily') return text;
   const md = `## 推演过程
 ${(ins.derivation || []).map((d: any, i: number) => `${i + 1}. **${d.step}**：${d.result}${d.basis ? `（${d.basis}）` : ''}`).join('\n')}
@@ -79,7 +81,14 @@ ${(ins.bad || []).map((b: any) => `- ${b.aspect}：${b.text}`).join('\n') || '- 
 
 ## 趋吉避凶方案
 ${(ins.plan || []).map((p: any) => `### ${p.risk}（风险${p.severity}）\n原因：${p.why}\n${p.actions.map((a: string, i: number) => `${i + 1}. ${a}`).join('\n')}${p.timing ? `\n- 时间：${p.timing}` : ''}${p.avoid?.length ? `\n- 避免：${p.avoid.join('；')}` : ''}`).join('\n\n') || '没有需要特别规避的风险点。'}
-`;
+${rk ? `
+## ${rk.rolling ? `未来 12 个月（${rk.range.from}～${rk.range.to}）` : `${rk.year}年`}行事日历
+- 较顺：${rk.goodMonths.map((m: any) => `${m.name}（${m.from}～${m.to}）`).join('、')}，重要的签约、求职、投资宜放在这些月份。
+- 谨慎：${rk.cautionMonths.map((m: any) => `${m.name}（${m.from}～${m.to}）`).join('、')}，宜守不宜攻。
+- 近期签约吉日：${rk.days.sign.join('、') || '—'}；出行吉日：${rk.days.travel.join('、') || '—'}。
+- 宜用方位 ${rk.use.directions.join('、')}，颜色 ${rk.use.colors.join('、')}，数字 ${rk.use.numbers.join('、')}；贵人生肖 ${rk.guiren.join('、')}。
+- 当年吉方 ${rk.fengshui.lucky.join('、')}，凶方 ${rk.fengshui.bad.join('、')}（凶方忌动土、长期久坐）。
+` : ''}`;
   const i = text.lastIndexOf('\n> 依据');
   return i >= 0 ? `${text.slice(0, i)}\n\n${md}${text.slice(i)}` : `${text}\n\n${md}`;
 }
@@ -187,8 +196,14 @@ ${r.yongshen?.note || ''}
 ## 断语
 ${(r.lines || []).filter((l: any) => r.yongshen?.positions?.includes(l.position)).map((l: any) => `第${l.position}爻${l.liuqin}${l.ganzhi}，月建${l.monthRelation}，日辰${l.dayRelation}，${l.strength}${l.kong ? '，逢旬空' : ''}${l.moving ? `，发动${l.changed?.relation || ''}` : ''}。`).join('\n') || '用神不上卦，需看伏神出现之时。'}
 
+## 结论
+${r.judgement ? `${r.judgement.verdict}（${r.judgement.score} 分）：${r.judgement.summary}\n\n${(r.judgement.points || []).map((p: any) => `- **${p.title}**：${p.text}`).join('\n')}` : ''}
+
+## 应期
+${r.judgement?.yingqi || '—'}${r.judgement?.yingqiDates?.length ? `\n最近对应的日子：${r.judgement.yingqiDates.map((d: any) => `${d.label}（${d.date}）`).join('、')}。` : ''}
+
 ## 建议
-用神旺相、得日月生扶者事易成；休囚逢空者宜等待时机。（离线模板解读，依据《增删卜易》用神旺衰之法）`;
+用神旺相、得日月生扶者事易成；休囚逢空者宜等待时机。（离线模板解读，依据《增删卜易》《卜筮正宗》用神旺衰、旬空月破、入墓之法）`;
 }
 function meihua(c: any) {
   const r = c.result || {};

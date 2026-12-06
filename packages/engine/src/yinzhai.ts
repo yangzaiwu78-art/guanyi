@@ -74,6 +74,18 @@ export const YIN_FORMS: { key: string; group: '龙' | '穴' | '砂' | '水' | '�
   { key: 'noSha', group: '向', label: '周边无尖角、断崖、道路直冲', good: '四周无形煞', bad: '有尖射、直冲等形煞，主伤损', ref: '形煞' },
 ];
 
+/** 实景照片的拍摄位置：rel 为相对向首的角度（前 0、右 90、后 180、左 270），null 表示方位不固定 */
+export const YIN_PHOTO_SLOTS: { key: string; label: string; tip: string; rel: number | null; forms: string[] }[] = [
+  { key: 'front', label: '前方：明堂与案山', tip: '站在墓碑前，背对墓碑拍正前方', rel: 0, forms: ['anshan', 'mingtang', 'noSha'] },
+  { key: 'back', label: '后方：来龙与靠山', tip: '拍墓后方的山势，尽量拍到山脊走向', rel: 180, forms: ['longBack', 'shuqi', 'kaoshan'] },
+  { key: 'left', label: '左侧：青龙砂', tip: '面朝向首时的左手边', rel: 270, forms: ['qinglong'] },
+  { key: 'right', label: '右侧：白虎砂', tip: '面朝向首时的右手边', rel: 90, forms: ['baihu'] },
+  { key: 'waterFrom', label: '来水方', tip: '对准水流进来的方向，会自动记下来水方位', rel: null, forms: ['shuiwan'] },
+  { key: 'waterExit', label: '水口（去水方）', tip: '对准水流出去、最后看不见的地方，会自动记下水口方位', rel: null, forms: ['shuikou'] },
+  { key: 'xue', label: '穴场近景', tip: '拍墓地本身和地面土质，不必拍碑文', rel: null, forms: ['xuechang'] },
+  { key: 'other', label: '周边形煞', tip: '电塔、道路直冲、尖角、断崖、大型建筑等', rel: null, forms: ['noSha'] },
+];
+
 export interface YinzhaiInput {
   facingDeg: number;
   /** 水口（去水方）度数，可选 */
@@ -86,6 +98,10 @@ export interface YinzhaiInput {
   forms?: Record<string, boolean>;
   /** 亡者出生年（看与安葬年、坐山相冲） */
   deceasedBirthYear?: number;
+  /** 实景照片：拍摄位置与罗盘方位 */
+  photos?: { slot: string; deg?: number }[];
+  /** 照片识别出、并经用户确认的形煞 */
+  photoSha?: { type: string; detail?: string; slot?: string; deg?: number }[];
 }
 
 export function yinzhai(inp: YinzhaiInput) {
@@ -165,6 +181,20 @@ export function yinzhai(inp: YinzhaiInput) {
     if (v === undefined) continue;
     findings.push({ tone: v ? '吉' : '凶', aspect: `${f.group}·${f.ref}`, text: v ? f.good : f.bad, basis: f.label });
   }
+  // 实景照片：拍摄方位与坐向是否吻合；照片中确认的形煞落在哪一方
+  const photos = (inp.photos || []).filter((p) => YIN_PHOTO_SLOTS.some((x) => x.key === p.slot));
+  for (const p of photos) {
+    const sl = YIN_PHOTO_SLOTS.find((x) => x.key === p.slot)!;
+    if (sl.rel === null || p.deg === undefined || !Number.isFinite(p.deg)) continue;
+    const off = Math.abs(((p.deg - (inp.facingDeg + sl.rel)) % 360 + 540) % 360 - 180);
+    if (off > 45) findings.push({ tone: '平', aspect: '照片方位', text: `「${sl.label}」照片是朝${mountainOf(p.deg).name}方（${Math.round(p.deg)}°）拍的，与按坐向推算的方位相差约 ${Math.round(off)}°。请确认坐向是否测准，或该照片是否拍错方向。`, basis: '照片方位与坐向核对' });
+  }
+  for (const sh of inp.photoSha || []) {
+    const where = sh.deg !== undefined && Number.isFinite(sh.deg) ? `${mountainOf(sh.deg).name}方（${Math.round(sh.deg)}°）` : YIN_PHOTO_SLOTS.find((x) => x.key === sh.slot)?.label.split('：')[0] || '周边';
+    const inSha = sh.deg !== undefined && (SANSHA[BRANCH_SANHE[yearBranch]].mountains.includes(mountainOf(sh.deg).name));
+    findings.push({ tone: '凶', aspect: `形煞·${sh.type}`.slice(0, 20), text: `${where}见${sh.type}${sh.detail ? `：${sh.detail}` : ''}。${inSha ? `该方位正值${year}年三煞方，当年尤忌在此方动土。` : ''}`, basis: '实景照片识别，已由你确认（建议现场复核）' });
+  }
+  if (photos.length) steps.push({ step: '实景照片', result: `${photos.length} 张：${[...new Set(photos.map((p) => YIN_PHOTO_SLOTS.find((x) => x.key === p.slot)!.label.split('：')[0]))].join('、')}`, basis: '照片带罗盘方位，用于核对形峦与水口' });
   const formsChecked = YIN_FORMS.filter((f) => inp.forms?.[f.key] !== undefined).length;
   steps.push({ step: '形峦五诀', result: formsChecked ? `已核对 ${formsChecked} 项` : '未填写', basis: '龙要真、穴要的、砂要秀、水要抱、向要吉' });
 

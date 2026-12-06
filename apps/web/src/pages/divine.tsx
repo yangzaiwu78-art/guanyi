@@ -217,7 +217,7 @@ function LiuyaoView({ r, id }: { r: any; id: string }) {
               <li key={p.title} className={p.tone}><strong>{t(p.title)}</strong>　{x(p.text)}<Ask anchor={A(`judge:${p.title}`, p.title, p.text)} /></li>
             ))}
           </ol>
-          <p className="small"><strong>{t('应期参考')}</strong>　{x(r.judgement.yingqi)}</p>
+          <p className="small"><strong>{t('应期参考')}</strong>　{x(r.judgement.yingqi)}{r.judgement.yingqiDates?.length ? <><br /><span className="muted">{t('最近对应日期')}：{r.judgement.yingqiDates.map((d: any) => `${d.label} ${d.date.slice(5)}`).join('、')}</span></> : null}</p>
           <p className="small muted">{t('以上为按传统六爻规则自动推断的要点，同一卦在不同问题、不同断法下会有不同解读，仅供参考。')}</p>
         </section>
       )}

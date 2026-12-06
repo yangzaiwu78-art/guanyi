@@ -1,7 +1,7 @@
 import http from 'node:http';
+import { toHant } from '@yijing/core';
 import fs from 'node:fs';
 import path from 'node:path';
-import { toTraditional } from '@yijing/engine';
 import { config } from './config';
 import { q } from './db';
 import { HttpError, STREAMED, hashPassword, newId, now, readBody, sendJson, type Ctx } from './util';
@@ -12,23 +12,6 @@ const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2',
 };
-
-/** 繁体输出：用户自己输入的内容（称呼、问题、对话正文等）不做转换 */
-const KEEP_KEYS = new Set(['question', 'content', 'email', 'displayName', 'notes', 'token', 'dataUrl', 'logoLight', 'logoDark', 'splash', 'id']);
-function toHant(v: any, parent?: any, key?: string): any {
-  if (typeof v === 'string') {
-    if (key && KEEP_KEYS.has(key)) return v;
-    if (parent && 'birth' in parent && (key === 'name' || key === 'relation')) return v;
-    return toTraditional(v);
-  }
-  if (Array.isArray(v)) return v.map((x) => toHant(x, parent, key));
-  if (v && typeof v === 'object') {
-    const o: any = {};
-    for (const [k, x] of Object.entries(v)) o[k] = toHant(x, v, k);
-    return o;
-  }
-  return v;
-}
 
 export function bootstrap() {
   if (!q.get("SELECT 1 FROM providers WHERE id = 'prov_mock'")) {

@@ -23,6 +23,7 @@ export const diskStore: BookStore = {
     return [...m.values()];
   },
   async loadChapters(id) {
+    if (!safeId(id)) throw new Error('书的编号无效');
     for (const d of [userDir(), config.booksDir]) {
       const f = path.join(d, `${id}.text.json`);
       if (fs.existsSync(f)) return readJson(f) as BookChapter[];
@@ -35,6 +36,7 @@ export const diskStore: BookStore = {
     fs.writeFileSync(path.join(userDir(), `${pack.meta.id}.pack.json`), JSON.stringify(pack));
   },
   async remove(id) {
+    if (!safeId(id)) throw new Error('书的编号无效');
     let found = false;
     for (const ext of ['.pack.json', '.text.json', '.pdf']) {
       const f = path.join(userDir(), id + ext);
@@ -45,7 +47,9 @@ export const diskStore: BookStore = {
 };
 
 export const library = new Library(diskStore, { maxCached: 6 });
-export const pdfPath = (id: string) => { const f = path.join(userDir(), `${id}.pdf`); return fs.existsSync(f) ? f : (fs.existsSync(path.join(config.booksDir, `${id}.pdf`)) ? path.join(config.booksDir, `${id}.pdf`) : null); };
+const safeId = (id: string) => /^[\w-]{1,64}$/.test(id);
+export const pdfPath = (id: string) => {
+  if (!safeId(id)) return null; const f = path.join(userDir(), `${id}.pdf`); return fs.existsSync(f) ? f : (fs.existsSync(path.join(config.booksDir, `${id}.pdf`)) ? path.join(config.booksDir, `${id}.pdf`) : null); };
 
 // ---------------- 导入任务 ----------------
 export interface ImportMeta { title: string; author?: string; dynasty?: string; category?: string; modules?: string[]; summary?: string; edition?: string }

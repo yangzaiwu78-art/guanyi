@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Accelerometer } from 'expo-sensors';
 import { Ask, Btn, Card, Choice, Err, Field, H, Hexagram, Loading, P, Reading, SERIF, Scores, Screen, Seg, api, elColor, styles, todayStr, useApp, useLoad } from '../core';
 import { InsightCards } from '../insight';
+import { BirthCheckCard, RemedyCard } from '../precision';
 
 export function HomeScreen({ navigation }: any) {
   const { c, t, profiles } = useApp();
@@ -131,6 +132,8 @@ export function BaziScreen() {
             {ln.notes.map((n: string) => <P key={n} small>· {n}</P>)}
           </Card>
           <InsightCards insight={data.insight} mk={(k, label, value, basis) => A(k, label, value, basis, year)} title={`${year}年吉凶一览`} />
+          <RemedyCard r={data.remedy} pid={pid} />
+          <BirthCheckCard pid={pid} />
           <Reading kind="bazi" refId={pid} label="综合命书" />
           <Reading kind="liunian" refId={pid} extra={{ year }} label={`${year}年运势详批`} />
           <TopicReports pid={pid} />
@@ -236,6 +239,7 @@ export function DivineResultScreen({ route, navigation }: any) {
               <P small>{r.judgement.summary}</P>
               {r.judgement.points.map((p: any) => <P key={p.title} small style={{ marginTop: 4 }}><Text style={{ fontWeight: '700', color: p.tone === 'bad' ? c.red : c.ink }}>{t(p.title)}　</Text>{p.text}</P>)}
               <P small style={{ marginTop: 4 }}><Text style={{ fontWeight: '700' }}>{t('应期参考')}　</Text>{r.judgement.yingqi}</P>
+              {!!r.judgement.yingqiDates?.length && <P small soft>{t('最近对应日期')}：{r.judgement.yingqiDates.map((d: any) => `${d.label} ${d.date.slice(5)}`).join('、')}</P>}
             </View>
           )}
         </Card>
