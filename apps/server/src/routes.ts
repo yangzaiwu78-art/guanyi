@@ -17,7 +17,7 @@ import {
 } from './services';
 import {
   READING_KINDS, almanacMonth, brandReq, calendarConvert, chatBaseContext, englishReq, fengshuiReq, hehunReq, industries, jieqiOfYear, liurenReq, liuyaoReq, meihuaReq,
-  namingEvaluate, namingReq, parseDate, parseJsonArray, bookChatContext, classicsFor, birthSensitivity, rectifyBirth, yinVisionContext, normalizeYinVision, EVENT_TYPES, yinzhaiReq, yinForms, haomaReq, haomaPick, qimenReq, qimenTopics, todayCN, xiangxueReq, zeriReq, type NewRecord,
+  namingEvaluate, namingReq, namingChars, parseDate, parseJsonArray, bookChatContext, classicsFor, birthSensitivity, rectifyBirth, yinVisionContext, normalizeYinVision, EVENT_TYPES, yinzhaiReq, yinForms, haomaReq, haomaPick, qimenReq, qimenTopics, todayCN, xiangxueReq, zeriReq, type NewRecord,
 } from '@yijing/core';
 import { DEFAULT_LIMITS, TIERS, checkQuota, extractJson, getRoute, runAI, tierOf, type Tier } from './ai/gateway';
 import { PROVIDER_PRESETS, listModels, streamChat, type ProviderKind } from '@yijing/core';
@@ -228,6 +228,7 @@ router.post('/api/hehun', 'user', ({ user, body }) => saveNew(user!, hehunReq(da
 // ---------------- 起名 ----------------
 router.post('/api/naming', 'user', ({ user, body }) => saveNew(user!, namingReq(dalOf(user!), body)));
 router.post('/api/naming/evaluate', 'user', ({ user, body }) => namingEvaluate(dalOf(user!), body));
+router.post('/api/naming/chars', 'none', ({ body }) => namingChars(body));
 router.get('/api/naming/surnames', 'none', () => Object.keys(SURNAME_STROKES));
 
 // ---------------- 风水 ----------------

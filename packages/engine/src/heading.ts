@@ -98,3 +98,52 @@ export function headingStats(samples: number[]) {
   const spread = Math.max(...samples.map((h) => Math.abs(angleDiff(h, mean))));
   return { mean: Math.round(mean * 10) / 10, spread: Math.round(spread * 10) / 10 };
 }
+
+/**
+ * 陀螺仪 + 磁力计融合（互补滤波）：陀螺仪积分得到平滑、即时的转动，磁力计（或系统罗盘）慢慢把漂移拉回。
+ * 磁场异常时降低磁力计权重，靠陀螺仪撑过干扰区。并自动校正陀螺仪方向符号（各平台坐标约定不一）。
+ */
+export class HeadingFusion {
+  heading: number | null = null;
+  gyroSign = 1;
+  private lastGyro = 0;
+  private gyroSinceMag = 0;
+  private winMag: number | null = null;
+  private winGyro = 0;
+  private winN = 0;
+  private signVotes = 0;
+  /** 最近一次陀螺仪读数的时间（毫秒），用来判断陀螺仪是否在工作 */
+  gyroAt = 0;
+  constructor(public k = 0.04) {}
+  /** omega：设备坐标下的角速度（弧度/秒）；up：设备坐标下「向上」的方向（加速度计静止读数，安卓约定）；t：毫秒 */
+  gyro(omega: V3, up: V3, t: number) {
+    const n = Math.hypot(up.x, up.y, up.z);
+    if (!n) return;
+    const dt = this.lastGyro ? Math.min(0.2, Math.max(0, (t - this.lastGyro) / 1000)) : 0;
+    this.lastGyro = t; this.gyroAt = t;
+    // 绕竖直轴的角速度：逆时针（俯视）为正 → 方位角减小
+    const rate = (-(omega.x * up.x + omega.y * up.y + omega.z * up.z) / n) * (180 / Math.PI) * this.gyroSign;
+    const d = rate * dt;
+    this.gyroSinceMag += d;
+    if (this.heading !== null) this.heading = wrap360(this.heading + d);
+  }
+  /** 磁力计 / 系统罗盘读数；trust 0–1（磁场异常时调低） */
+  mag(h: number, trust = 1) {
+    if (this.heading === null) { this.heading = wrap360(h); this.winMag = h; this.gyroSinceMag = 0; return this.heading; }
+    // 陀螺仪方向符号自检：在一段明显的转动里，陀螺仪积分与磁力计变化应同向
+    this.winGyro += this.gyroSinceMag; this.gyroSinceMag = 0; this.winN++;
+    const dm = angleDiff(h, this.winMag ?? h);
+    if (Math.abs(dm) > 12 && Math.abs(this.winGyro) > 6) {
+      this.signVotes += Math.sign(dm) === Math.sign(this.winGyro) ? 1 : -1;
+      this.signVotes = Math.max(-5, Math.min(5, this.signVotes));
+      if (this.signVotes <= -3) { this.gyroSign *= -1; this.signVotes = 0; this.heading = wrap360(h); }
+      this.winMag = h; this.winGyro = 0; this.winN = 0;
+    } else if (this.winN > 150) { this.winMag = h; this.winGyro = 0; this.winN = 0; }
+    const gyroLive = this.gyroAt > 0;
+    const k = gyroLive ? this.k * trust : 0.35; // 没有陀螺仪时退化为普通平滑
+    const diff = angleDiff(h, this.heading);
+    // 偏差过大（如刚校准、长时间干扰后）直接跳到磁力计读数
+    this.heading = Math.abs(diff) > 45 && trust >= 1 ? wrap360(h) : wrap360(this.heading + diff * k);
+    return this.heading;
+  }
+}

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { deepTraditional, luopanReading, luopanRings, MOUNTAINS, type LuopanRing } from '@yijing/engine';
 import { useApp } from './lib';
 import { ArCompass, prepareSensors } from './arcompass';
+import { useWebHeading } from './heading';
 
 const R = 290;
 const EL_VAR: Record<string, string> = { 木: 'var(--mu)', 火: 'var(--huo)', 土: 'var(--tu)', 金: 'var(--jin)', 水: 'var(--shui)' };
@@ -132,29 +133,21 @@ export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) =
   const set = (v: number) => onChange(Math.round(norm(v) * 10) / 10);
   useEffect(() => { localStorage.setItem('luopanRotate', rotate ? '1' : '0'); }, [rotate]);
 
+  // 手机罗盘：系统罗盘与陀螺仪融合，平放时取手机顶端方向
+  const hd = useWebHeading(live);
+  const lastSet = useRef(-999);
   useEffect(() => {
-    if (!live) return;
-    let raf = 0, pending: number | null = null, lastDeg = -999;
-    const h = (e: any) => {
-      // 罗盘以磁北为准（与传统罗盘一致）：iOS 用 webkitCompassHeading，Android 用绝对方向
-      const heading = typeof e.webkitCompassHeading === 'number' ? e.webkitCompassHeading : e.absolute && typeof e.alpha === 'number' ? (360 - e.alpha) % 360 : null;
-      if (heading === null || Math.abs(((heading - lastDeg + 540) % 360) - 180) < 0.3) return;
-      // 每帧最多更新一次
-      pending = heading;
-      if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (pending !== null) { lastDeg = pending; set(pending); } });
-    };
-    addEventListener('deviceorientationabsolute', h as any);
-    addEventListener('deviceorientation', h as any);
-    return () => { cancelAnimationFrame(raf); removeEventListener('deviceorientationabsolute', h as any); removeEventListener('deviceorientation', h as any); };
+    if (!live || hd.heading === null) return;
+    if (Math.abs(((hd.heading - lastSet.current + 540) % 360) - 180) < 0.2) return;
+    lastSet.current = hd.heading;
+    set(hd.heading);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live]);
+  }, [live, hd.heading]);
   const startLive = async () => {
     if (live) { setLive(false); setMsg(''); return; }
     setMsg('');
     try {
-      const D: any = (window as any).DeviceOrientationEvent;
-      if (!D) throw new Error();
-      if (D.requestPermission) { const p = await D.requestPermission(); if (p !== 'granted') throw new Error(); }
+      if ((await prepareSensors()) !== 'granted') throw new Error();
       setLive(true);
       setMsg(t('手机平放、远离金属和电器，站在屋内面向大门（或主要采光面）方向。读数以磁北为准，与传统罗盘一致。'));
     } catch { setMsg(t('此设备或浏览器无法读取罗盘，请用手机 App 或实体罗盘测量后手动填写度数。')); }

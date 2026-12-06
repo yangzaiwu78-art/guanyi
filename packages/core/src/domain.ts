@@ -2,7 +2,7 @@
 // 数据读写通过 Dal 接口注入：服务器用数据库，手机用本机存储。
 import {
   almanac, analyzeBazi, analyzeNumber, bazhai, branchRelations, TIANYI, ZODIAC, ELEMENT_COLOR, ELEMENT_DIRECTION, ELEMENT_NUMBER, BRANCH_ELEMENT, annualStar, STAR_NAMES, controls, SHICHEN_OPTIONS, tzOffsetMinutes, luckyDigits, suggestTails, yinzhai, YIN_FORMS, YIN_PHOTO_SLOTS, relativeRole, MOUNTAINS, BRANCHES, castCoins, CHAR_MAP, computeBazi, computeLiuren, computeLiuyao, computeQimen, computeZiwei, dailyFortune,
-  evaluateName, flyingStars, generateBrandNames, generateNames, guaYearOf, hehun, INDUSTRY_ELEMENT, interpretFeatures, jdnFromLunar, jdnFromYmd, lifeCurve,
+  evaluateName, splitName, luckyStrokeCombos, surnameStrokes, nameChar, SURNAME_READING, flyingStars, generateBrandNames, generateNames, guaYearOf, hehun, INDUSTRY_ELEMENT, interpretFeatures, jdnFromLunar, jdnFromYmd, lifeCurve,
   lifeGua, liunian, liuyue, lunarFromJdn, meihuaByNumbers, meihuaByTime, periodOf, qimenAdvice, QIMEN_TOPICS, QUESTION_CATEGORIES, selectDays, solarTermsOfYear,
   suggestEnglishNames, ymdFromJdn, ZERI_EVENTS, type BaziAnalysis, type BaziChart, type BirthInput, type PairMode,
   baziInsight, liuyaoInsight, meihuaInsight, hehunInsight, ziweiInsight, fengshuiInsight, xiangxueInsight, qimenInsight, liurenInsight, type Insight,
@@ -421,6 +421,8 @@ export function buildReadingContext(dal: Dal, kind: string, ref: { recordId?: st
   let res: any = rec.result;
   // 照片缩略图不发给模型（只发拍摄方位和识别到的文字描述）
   if (kind === 'yinzhai' && Array.isArray(res?.photos)) res = { ...res, photos: res.photos.map(({ thumb: _t, ...p }: any) => p) };
+  // 起名：候选名只给要点，避免上下文过长
+  if (kind === 'naming' && Array.isArray(res?.names)) res = { ...res, names: res.names.slice(0, 12).map((n: any) => ({ name: n.name, score: n.score, breakdown: n.breakdown, reasons: n.reasons, chars: n.chars?.map((c: any) => `${c.char}（${c.mark || c.pinyin}，${c.element}，${c.strokes}画）${c.meaning || ''}`), wuge: n.wuge && { ren: n.wuge.ren, di: n.wuge.di, zong: n.wuge.zong, wai: n.wuge.wai, luck: n.wuge.luck, sancai: n.wuge.sancai?.text } })) };
   const terms: string[] = [];
   if (kind === 'liuyao') terms.push(res.main?.name, res.changed?.name);
   if (kind === 'meihua') terms.push(res.main?.name, res.changed?.name, res.hu?.name);
@@ -531,33 +533,75 @@ export function hehunReq(dal: Dal, body: any): NewRecord {
 }
 
 // ---------------- 起名 ----------------
-export function namingReq(dal: Dal, body: any): NewRecord {
-  const surname = need(String(body.surname || '').trim(), '请填写姓氏');
-  let yong = body.yong, xi = body.xi, ji = body.ji, gender = body.gender === 'female' ? 'female' : 'male';
-  let summary = '';
+/** 按档案或出生信息取喜用神 */
+function namingBazi(dal: Dal, body: any) {
+  let gender: 'male' | 'female' = body.gender === 'female' ? 'female' : 'male';
   if (body.profileId) {
     const { chart, analysis } = fullBazi(dal.birthOf(body.profileId));
-    ({ yong, xi, ji } = analysis.yongshen);
-    gender = chart.gender;
-    summary = `${chart.pillars.map((p) => p.name).join(' ')}，${analysis.yongshen.summary}`;
-  } else if (body.birth) {
-    const { chart, analysis } = fullBazi({ ...validateBirth(body.birth), gender: gender as 'male' | 'female' });
-    ({ yong, xi, ji } = analysis.yongshen);
-    summary = `${chart.pillars.map((p) => p.name).join(' ')}，${analysis.yongshen.summary}`;
+    return { ...analysis.yongshen, gender: chart.gender, summary: `${chart.pillars.map((p) => p.name).join(' ')}，${analysis.yongshen.summary}` };
   }
-  if (!Array.isArray(yong) || !yong.length) throw new AppError(400, '请选择档案或填写出生信息以确定喜用神');
-  const strokes = Array.isArray(body.surnameStrokes) && body.surnameStrokes.length ? body.surnameStrokes.map(Number) : undefined;
-  const names = generateNames({
-    surname, surnameStrokes: strokes, gender: gender as 'male' | 'female', yong, xi, ji, length: body.length === 1 ? 1 : 2,
-    generationChar: body.generationChar || undefined, generationPos: body.generationPos === 2 ? 2 : 1,
-    preferChars: body.preferChars ? [...String(body.preferChars)] : undefined, avoidChars: body.avoidChars ? [...String(body.avoidChars)] : undefined, limit: 30,
+  if (body.birth) {
+    const { chart, analysis } = fullBazi({ ...validateBirth(body.birth), gender });
+    return { ...analysis.yongshen, gender, summary: `${chart.pillars.map((p) => p.name).join(' ')}，${analysis.yongshen.summary}` };
+  }
+  if (Array.isArray(body.yong) && body.yong.length) return { yong: body.yong, xi: body.xi || [], ji: body.ji || [], gender, summary: '' };
+  return null;
+}
+const strokesList = (v: unknown) => (Array.isArray(v) && v.length ? v.map(Number).filter((n) => n > 0 && n < 70) : typeof v === 'string' && v.trim() ? v.split(/[,，\s]+/).map(Number).filter((n) => n > 0 && n < 70) : undefined);
+
+export function namingReq(dal: Dal, body: any): NewRecord {
+  const surname = need(String(body.surname || '').trim(), '请填写姓氏');
+  if ([...surname].length > 4 || ![...surname].every((c) => /\p{Script=Han}/u.test(c))) throw new AppError(400, '姓氏应为 1–4 个汉字');
+  const bz = namingBazi(dal, body);
+  if (!bz) throw new AppError(400, '请选择档案或填写出生信息以确定喜用神');
+  const strokes = strokesList(body.surnameStrokes);
+  const length = body.length === 1 ? 1 : 2;
+  let names;
+  try {
+    names = generateNames({
+      surname, surnameStrokes: strokes, gender: bz.gender, yong: bz.yong as any, xi: bz.xi as any, ji: bz.ji as any, length,
+      generationChar: body.generationChar || undefined, generationPos: body.generationPos === 2 ? 2 : 1,
+      preferChars: body.preferChars ? [...String(body.preferChars)].filter((c) => /\p{Script=Han}/u.test(c)) : undefined,
+      avoidChars: body.avoidChars ? [...String(body.avoidChars)] : undefined, limit: 30,
+    });
+  } catch (e) { throw new AppError(400, (e as Error).message); }
+  // 改名：先测评现在的名字，候选名逐个与之对比
+  let current: any;
+  if (body.currentName) {
+    const full = String(body.currentName).trim();
+    const sp = full.startsWith(surname) ? { surname, given: full.slice(surname.length) } : splitName(full);
+    if (sp.surname !== surname) throw new AppError(400, `现名的姓「${sp.surname}」与填写的姓「${surname}」不一致`);
+    try { current = evaluateName({ surname, given: sp.given, surnameStrokes: strokes, yong: bz.yong as any, xi: bz.xi as any, ji: bz.ji as any, gender: bz.gender }); } catch (e) { throw new AppError(400, (e as Error).message); }
+  }
+  const combos = luckyStrokeCombos(surnameStrokes(surname, strokes), length as 1 | 2, 12);
+  return {
+    kind: 'naming', title: current ? `${current.surname}${current.given} 改名` : `${surname}姓起名`,
+    input: { surname, gender: bz.gender, profileId: body.profileId, currentName: body.currentName || undefined },
+    result: { names, yongshen: { yong: bz.yong, xi: bz.xi, ji: bz.ji, summary: bz.summary }, current, combos }, profileId: body.profileId,
+  };
+}
+/** 逐字查询：康熙笔画、繁体、读音、五行（取法）、是否常用 */
+export function namingChars(body: any) {
+  const text = [...String(body.text || '')].filter((c) => /\p{Script=Han}/u.test(c)).slice(0, 8);
+  const sur = body.surname ? String(body.surname) : '';
+  return text.map((c, i) => {
+    const n = nameChar(c, { reading: i < [...sur].length ? (SURNAME_READING[sur] || [])[i] || SURNAME_READING[c]?.[0] : undefined });
+    return n ? { char: c, trad: n.trad, kangxi: n.kangxi, strokes: n.strokes, mark: n.mark, element: n.element, elementMethod: n.elementMethod, common: n.common, polyphonic: n.polyphonic, meaning: n.meaning } : { char: c, missing: true };
   });
-  return { kind: 'naming', title: `${surname}姓起名`, input: { surname, gender, profileId: body.profileId }, result: { names, yongshen: { yong, xi, ji, summary } }, profileId: body.profileId };
 }
 export function namingEvaluate(dal: Dal, body: any) {
-  let yong: string[] | undefined;
-  if (body.profileId) yong = fullBazi(dal.birthOf(body.profileId)).analysis.yongshen.yong;
-  return evaluateName(need(String(body.fullName || '').trim(), '请输入姓名'), { surnameStrokes: body.surnameStrokes, givenStrokes: body.givenStrokes, yong: yong as any });
+  const bz = namingBazi(dal, body);
+  const given = body.given !== undefined ? String(body.given).trim() : undefined;
+  const sur = body.surname !== undefined ? String(body.surname).trim() : undefined;
+  if (!given && !body.fullName) throw new AppError(400, '请输入名字');
+  try {
+    const r = evaluateName({
+      surname: sur || undefined, given, fullName: body.fullName ? String(body.fullName).trim() : undefined,
+      surnameStrokes: strokesList(body.surnameStrokes), givenStrokes: strokesList(body.givenStrokes),
+      yong: bz?.yong as any, xi: bz?.xi as any, ji: bz?.ji as any, gender: bz?.gender || (body.gender === 'female' ? 'female' : body.gender === 'male' ? 'male' : undefined),
+    });
+    return { ...r, yongshen: bz ? { yong: bz.yong, xi: bz.xi, ji: bz.ji, summary: bz.summary } : null };
+  } catch (e) { throw new AppError(400, (e as Error).message); }
 }
 export const industries = () => Object.entries(INDUSTRY_ELEMENT).map(([name, element]) => ({ name, element }));
 export function brandReq(dal: Dal, body: any) {

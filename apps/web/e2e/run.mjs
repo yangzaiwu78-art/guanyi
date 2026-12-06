@@ -242,14 +242,37 @@ await step('修改密码', async () => {
 
 await step('起名', async () => {
   await page.goto(BASE + '/#/naming');
-  await page.fill('input[maxlength="2"]', '张');
+  await page.fill('input[maxlength="4"]', '张');
+  await page.waitForSelector('.char-peek:has-text("11画")'); // 姓的康熙笔画：張 11
   await page.selectOption('select >> nth=0', { index: 1 });
   await page.click('button:has-text("生成名字")');
-  await page.waitForSelector('text=加入对比', { timeout: 10000 });
+  await page.waitForSelector('text=加入对比', { timeout: 15000 });
   await page.check('text=加入对比 >> nth=0');
   await page.check('text=加入对比 >> nth=1');
   await page.waitForSelector('text=并排对比');
   await shot(page, '05-naming');
+});
+
+await step('姓名测评与改名：姓名分开、复姓、81 数理、谐音提醒', async () => {
+  await page.goto(BASE + '/#/naming');
+  await page.click('button:has-text("姓名测评")');
+  await page.fill('input[placeholder="如：张、欧阳"]', '欧阳子涵'); // 只填姓栏时自动拆分复姓
+  if ((await page.inputValue('input[placeholder="如：子涵"]')) !== '子涵') throw new Error('复姓未自动拆分');
+  await page.click('button.primary:has-text("测评")');
+  await page.waitForSelector('.name-report');
+  const tx = await page.textContent('.name-report');
+  for (const k of ['复姓', '天格', '32', '宝马金鞍', '人格', '三才', '康熙笔画', '歐']) if (!tx.includes(k)) throw new Error('测评缺少：' + k);
+  await shot(page, '05b-name-eval');
+  await page.fill('input[placeholder="如：张、欧阳"]', '杨');
+  await page.fill('input[placeholder="如：子涵"]', '伟');
+  await page.click('button.primary:has-text("测评")');
+  await page.waitForSelector('.name-notes li.bad:has-text("阳痿")');
+  await page.click('button:has-text("改名")');
+  await page.fill('label:has-text("现在的名字") input', '张伟');
+  await page.selectOption('select >> nth=0', { index: 1 });
+  await page.click('button:has-text("测评现名并推荐新名")');
+  await page.waitForSelector('h3:has-text("现名测评")', { timeout: 15000 });
+  await page.waitForSelector('.grid2 .chip');
 });
 
 await step('罗盘：读数、空亡、拖动、向在上、放大', async () => {

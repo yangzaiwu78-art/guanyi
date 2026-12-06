@@ -8,9 +8,11 @@ import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { ArCompassModal, type MShot } from '../arcompass';
 import { YinPhotoWallM } from '../yinphotos';
+import { CharPeekM, NameReportM } from '../namereport';
 import * as DocumentPicker from 'expo-document-picker';
 import { MOUNTAINS, SHICHEN_OPTIONS } from '@yijing/engine';
-import { LuopanView, headingThrottle } from '../luopan';
+import { LuopanView } from '../luopan';
+import { sensorLine, useLiveCompass } from '../heading';
 import { LANG_LABEL, TIMEZONE_OPTIONS, findPlace, searchPlaces, type Lang, type Place } from '@yijing/client';
 import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad, MODE, localBackend, Icon } from '../core';
 import { InsightCards } from '../insight';
@@ -164,31 +166,90 @@ export function HehunScreen() {
   );
 }
 
+const COMPOUND_M = ['欧阳', '司马', '上官', '诸葛', '东方', '皇甫', '尉迟', '公孙', '慕容', '长孙', '宇文', '司徒', '夏侯', '轩辕', '令狐', '钟离', '端木', '独孤', '南宫', '西门', '百里', '呼延', '澹台', '濮阳', '淳于', '单于', '赫连', '拓跋', '万俟', '司空'];
+const splitM = (v: string) => { const a = [...v]; const n = a.length >= 3 && COMPOUND_M.includes(a.slice(0, 2).join('')) ? 2 : 1; return { surname: a.slice(0, n).join(''), given: a.slice(n).join('') }; };
 export function NamingScreen() {
   const { c, t } = useApp();
   const [surname, setSurname] = useState('');
+  const [current, setCurrent] = useState('');
   const [pid, setPid] = useState('');
   const [len, setLen] = useState<'1' | '2'>('2');
+  const [gen, setGen] = useState('');
+  const [genPos, setGenPos] = useState<'1' | '2'>('1');
+  const [prefer, setPrefer] = useState('');
+  const [avoid, setAvoid] = useState('');
   const [rec, setRec] = useState<any>(null);
   const [err, setErr] = useState('');
-  const run = async () => { setErr(''); try { setRec(await api.post('/api/naming', { surname, profileId: pid, length: Number(len) })); } catch (e) { setErr((e as Error).message); } };
-  const [mode, setMode] = useState<'baby' | 'brand' | 'english'>('baby');
-  if (mode !== 'baby') return <Screen title="起名" sub="八字 · 五格 · 音律"><Seg value={mode} options={[['baby', '宝宝起名'], ['brand', '公司店铺'], ['english', '英文名']]} onChange={setMode} />{mode === 'brand' ? <BrandNaming /> : <EnglishNaming />}</Screen>;
+  const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<'baby' | 'rename' | 'eval' | 'brand' | 'english'>('baby');
+  const [ev, setEv] = useState({ surname: '', given: '', pid: '', strokes: '' });
+  const [evr, setEvr] = useState<any>(null);
+  const run = async () => {
+    setErr(''); setBusy(true);
+    try { setRec(await api.post('/api/naming', { surname, profileId: pid, length: Number(len), currentName: mode === 'rename' ? current : undefined, generationChar: gen || undefined, generationPos: Number(genPos), preferChars: prefer || undefined, avoidChars: avoid || undefined })); } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  const evaluate = async () => {
+    setErr(''); setBusy(true); setEvr(null);
+    try { setEvr(await api.post('/api/naming/evaluate', { surname: ev.surname, given: ev.given, profileId: ev.pid || undefined, givenStrokes: ev.strokes || undefined })); } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  const seg = <Seg value={mode} options={[['baby', '起名'], ['rename', '改名'], ['eval', '测名'], ['brand', '店铺'], ['english', '英文名']]} onChange={(m) => { setMode(m); setErr(''); }} />;
+  if (mode === 'brand' || mode === 'english') return <Screen title="起名" sub="八字 · 五格 · 音律">{seg}{mode === 'brand' ? <BrandNaming /> : <EnglishNaming />}</Screen>;
+  if (mode === 'eval') return (
+    <Screen title="起名" sub="八字 · 五格 · 音律">
+      {seg}
+      <Card>
+        <View style={{ flexDirection: 'row' }}>
+          <View style={{ width: 110, marginRight: 8 }}><Field label="姓" value={ev.surname} onChangeText={(v) => { const s = v.replace(/\s+/g, ''); if ([...s].length >= 3) { const x = splitM(s); setEv({ ...ev, ...x }); } else setEv({ ...ev, surname: s }); }} placeholder={t('如：张、欧阳')} /></View>
+          <View style={{ flex: 1 }}><Field label="名" value={ev.given} onChangeText={(v) => setEv({ ...ev, given: v.replace(/\s+/g, '') })} placeholder={t('如：子涵')} /></View>
+        </View>
+        <CharPeekM text={ev.surname + ev.given} surname={ev.surname} />
+        <ProfileSelect label="对应档案（可选，用于八字补益）" value={ev.pid} onChange={(v) => setEv({ ...ev, pid: v })} />
+        <Field label="名各字康熙笔画（可选，字库不对时填）" value={ev.strokes} onChangeText={(v) => setEv({ ...ev, strokes: v })} placeholder="3,12" />
+        <Btn primary title={busy ? '测评中…' : '测评'} onPress={evaluate} disabled={!ev.surname || !ev.given || busy} />
+        <P small soft>{t('姓与名分开填：复姓（欧阳、司马等）或两家合姓都填在「姓」里。只填姓栏时会自动拆分。')}</P>
+      </Card>
+      <Err msg={err} />
+      {evr && <NameReportM r={evr} refId="" />}
+    </Screen>
+  );
+  const rename = mode === 'rename';
   return (
     <Screen title="起名" sub="八字 · 五格 · 音律">
-      <Seg value={mode} options={[['baby', '宝宝起名'], ['brand', '公司店铺'], ['english', '英文名']]} onChange={setMode} />
-      <Field label="姓氏" value={surname} onChangeText={(v) => setSurname(v.trim())} maxLength={2} />
-      <ProfileSelect label="按谁的八字起名" value={pid} onChange={setPid} />
-      <Seg value={len} options={[['2', '双名'], ['1', '单名']]} onChange={setLen} />
-      <Btn primary title="生成名字" onPress={run} disabled={!surname || !pid} />
+      {seg}
+      <Card>
+        {rename && <Field label="现在的名字（全名）" value={current} onChangeText={(v) => { const x = v.trim(); setCurrent(x); if (!surname && x) setSurname(splitM(x).surname); }} />}
+        <Field label="姓" value={surname} onChangeText={(v) => setSurname(v.trim())} maxLength={4} placeholder={t('如：欧阳')} />
+        <CharPeekM text={surname} surname={surname} />
+        <ProfileSelect label={rename ? '改名人的档案' : '按谁的八字起名'} value={pid} onChange={setPid} />
+        <Seg value={len} options={[['2', '双名'], ['1', '单名']]} onChange={setLen} />
+        <View style={{ flexDirection: 'row' }}>
+          <View style={{ width: 90, marginRight: 8 }}><Field label="字辈" value={gen} onChangeText={(v) => setGen(v.trim().slice(0, 1))} /></View>
+          {!!gen && <View style={{ flex: 1 }}><Seg value={genPos} options={[['1', '第一个字'], ['2', '第二个字']]} onChange={setGenPos} /></View>}
+        </View>
+        <Field label="偏好用字" value={prefer} onChangeText={setPrefer} placeholder={t('如：宇 安')} />
+        <Field label="避开的字" value={avoid} onChangeText={setAvoid} placeholder={t('如长辈名字用字')} />
+        <Btn primary title={busy ? '生成中…' : rename ? '测评现名并推荐新名' : '生成名字'} onPress={run} disabled={busy || !surname || !pid || (rename && !current)} />
+      </Card>
       <Err msg={err} />
       {rec && <>
         <P small soft>{rec.result.yongshen.summary}</P>
+        {rec.result.current && <><H>{t('现名测评')}</H><NameReportM r={rec.result.current} refId={rec.id} /></>}
+        {rec.result.combos?.length > 0 && <P small soft>{t('此姓的吉祥笔画组合')}：{rec.result.combos.map((x: any) => x.strokes.join('+')).join('、')}</P>}
         {rec.result.names.map((n: any) => (
           <Card key={n.name}>
-            <View style={[styles.row, { justifyContent: 'space-between' }]}><Text style={{ fontFamily: SERIF, fontSize: 24, fontWeight: '700', color: c.ink }}>{n.name}</Text><View style={styles.row}><P>{n.score}</P><Ask anchor={{ kind: 'naming', refId: rec.id, itemKey: `name:${n.name}`, label: n.name, value: `${n.score}分`, basis: n.reasons.join('；') }} /></View></View>
-            <P small soft>{n.chars.map((ch: any) => `${ch.char}（${ch.pinyin}${ch.tone}·${ch.element}·${ch.strokes}${t('画')}）${ch.meaning}`).join('\n')}</P>
-            <P small>{t('人格')}{n.wuge.ren}{n.wuge.luck.ren} · {t('总格')}{n.wuge.zong}{n.wuge.luck.zong} · {t('三才')}{n.wuge.sancai.luck}</P>
+            <View style={[styles.row, { justifyContent: 'space-between' }]}>
+              <Text style={{ fontFamily: SERIF, fontSize: 24, fontWeight: '700', color: c.ink }}>{n.name}</Text>
+              <View style={styles.row}>
+                <P>{n.score}{n.report?.grade ? ` ${n.report.grade}` : ''}</P>
+                {rec.result.current && <Text style={{ color: n.score > rec.result.current.score ? c.gold : c.soft, marginLeft: 6 }}>{n.score > rec.result.current.score ? '+' : ''}{n.score - rec.result.current.score}</Text>}
+                <Ask anchor={{ kind: 'naming', refId: rec.id, itemKey: `name:${n.name}`, label: n.name, value: `${n.score}分`, basis: n.reasons.join('；') }} />
+              </View>
+            </View>
+            <P small soft>{n.chars.map((ch: any) => `${ch.char}（${ch.mark || `${ch.pinyin}${ch.tone}`}·${ch.element}·${ch.strokes}${t('画')}）${ch.meaning || ''}`).join('\n')}</P>
+            <P small>{t('人格')}{n.wuge.ren}{n.wuge.info ? `·${n.wuge.info.ren.title}` : ''}{n.wuge.luck.ren} · {t('总格')}{n.wuge.zong}{n.wuge.luck.zong} · {t('三才')}{n.wuge.sancai.luck}</P>
+            {n.report?.notes?.yinlv?.filter((x: any) => x.tone === 'bad').map((x: any, i: number) => <P key={i} small style={{ color: c.red }}>{x.text}</P>)}
           </Card>
         ))}
         <Reading kind="naming" refId={rec.id} label="名字点评" />
@@ -231,16 +292,8 @@ export function FengshuiScreen() {
     } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
-  useEffect(() => {
-    if (!live) return;
-    let sub: Location.LocationSubscription | undefined;
-    (async () => {
-      const p = await Location.requestForegroundPermissionsAsync();
-      if (!p.granted) { setErr(t('此设备或浏览器无法读取罗盘，请用手机 App 或实体罗盘测量后手动填写度数。')); setLive(false); return; }
-      sub = await Location.watchHeadingAsync(headingThrottle(setDeg)); // 罗盘以磁北为准，与传统罗盘一致
-    })();
-    return () => sub?.remove();
-  }, [live, t]);
+  // 手机罗盘：系统罗盘 + 陀螺仪融合
+  const hd = useLiveCompass(live, setDeg, (m) => { setErr(t(m)); setLive(false); });
   const upload = async (camera: boolean) => {
     setErr(''); setBusy(true);
     try {
@@ -264,6 +317,7 @@ export function FengshuiScreen() {
           <Btn primary={!live} title={live ? '停止读取罗盘' : '使用手机罗盘'} onPress={() => setLive(!live)} />
           <Btn title="实景罗盘" onPress={() => { setLive(false); setAr('facing'); }} />
         </View>
+        {live && <P small soft style={{ textAlign: 'center' }}>{sensorLine(hd, t)}</P>}
         <Field label="朝向（度，0 为正北）" keyboardType="decimal-pad" value={String(deg)} onChangeText={(v) => setDeg(Number(v) || 0)} />
       </Card>
       <ArCompassModal visible={!!ar} initial={deg} facingRef={ar === 'site' ? deg : undefined} slot={ar === 'site' ? { key: 'site', label: '室外环境与形煞', tip: '对准路冲、尖角、高压线等，照片会记下方位' } : undefined}

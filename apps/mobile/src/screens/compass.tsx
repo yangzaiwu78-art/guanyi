@@ -4,7 +4,8 @@ import { Pressable, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import { MOUNTAINS, MOUNTAIN_ELEMENT, STAR_NAMES, bazhai, flyingStars, luopanReading, guaYearOf, jdnFromLunar, lifeGua, mountainOf, periodOf, ymdFromJdn } from '@yijing/engine';
 import { Btn, Card, Choice, Err, Field, H, P, SERIF, Screen, Seg, TxNote, elColor, styles, useApp, useTx } from '../core';
-import { LuopanView, headingThrottle } from '../luopan';
+import { LuopanView } from '../luopan';
+import { sensorLine, useLiveCompass } from '../heading';
 import { ArCompassModal } from '../arcompass';
 
 const GRID = ['巽', '离', '坤', '震', '中', '兑', '艮', '坎', '乾'];
@@ -21,16 +22,8 @@ export function CompassScreen() {
   const [built, setBuilt] = useState('');
   const [cell, setCell] = useState('');
   const [ar, setAr] = useState(false);
-  useEffect(() => {
-    if (!live) return;
-    let sub: Location.LocationSubscription | undefined;
-    (async () => {
-      const p = await Location.requestForegroundPermissionsAsync();
-      if (!p.granted) { setErr(t('此设备或浏览器无法读取罗盘，请用手机 App 或实体罗盘测量后手动填写度数。')); setLive(false); return; }
-      sub = await Location.watchHeadingAsync(headingThrottle(setDeg));
-    })();
-    return () => sub?.remove();
-  }, [live, t]);
+  // 手机罗盘：系统罗盘 + 陀螺仪融合
+  const hd = useLiveCompass(live, setDeg, (m) => { setErr(t(m)); setLive(false); });
   const sittingDeg = (deg + 180) % 360;
   const person = useMemo(() => {
     const p = profiles.find((x) => x.id === pid) as any;
@@ -54,6 +47,7 @@ export function CompassScreen() {
           <Btn primary={!live} title={live ? '停止读取罗盘' : '使用手机罗盘'} onPress={() => setLive(!live)} />
           <Btn title="实景罗盘" onPress={() => { setLive(false); setAr(true); }} />
         </View>
+        {live && <P small soft style={{ textAlign: 'center' }}>{sensorLine(hd, t)}</P>}
         <P small soft style={{ textAlign: 'center' }}>{t('实景罗盘：手机竖直拿稳，摄像头对准门外（向首），可锁定读数、拍照留证。')}</P>
         <P small soft style={{ textAlign: 'center' }}>{t('手机平放、远离金属和电器，站在屋内面向大门（或主要采光面）方向。读数以磁北为准，与传统罗盘一致。')}</P>
         <Err msg={err} />

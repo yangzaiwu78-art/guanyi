@@ -4,7 +4,8 @@ import { Pressable, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import { MOUNTAINS, mountainOf } from '@yijing/engine';
 import { Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad } from '../core';
-import { LuopanView, headingThrottle } from '../luopan';
+import { LuopanView } from '../luopan';
+import { sensorLine, useLiveCompass } from '../heading';
 import { InsightCards } from '../insight';
 import { ArCompassModal } from '../arcompass';
 import { YinPhotoWallM, YinPhotosM, type MPhoto, type MVision } from '../yinphotos';
@@ -45,16 +46,8 @@ export function YinzhaiScreen({ navigation }: any) {
     setF((cur) => ({ ...cur, ...Object.fromEntries(applied.map((k) => [k, v.forms[k] ? '1' : '0'])) }));
     setAiKeys(applied); setVision(v); setShaOn(v.sha.map(() => true));
   };
-  useEffect(() => {
-    if (!live) return;
-    let sub: { remove: () => void } | undefined;
-    (async () => {
-      const p = await Location.requestForegroundPermissionsAsync();
-      if (!p.granted) { setErr(t('此设备或浏览器无法读取罗盘，请用手机 App 或实体罗盘测量后手动填写度数。')); setLive(false); return; }
-      sub = await Location.watchHeadingAsync(headingThrottle(setDeg));
-    })();
-    return () => sub?.remove();
-  }, [live, t]);
+  // 手机罗盘：系统罗盘 + 陀螺仪融合
+  const hd = useLiveCompass(live, setDeg, (m) => { setErr(t(m)); setLive(false); });
   const run = async () => {
     setBusy(true); setErr(''); setLive(false);
     try {
@@ -79,6 +72,7 @@ export function YinzhaiScreen({ navigation }: any) {
           <Btn primary={!live} title={live ? '停止读取罗盘' : '使用手机罗盘'} onPress={() => { setLive(!live); setDegTouched(true); }} />
           <Btn title="实景罗盘" onPress={() => { setLive(false); setAr(true); }} />
         </View>
+        {live && <P small soft style={{ textAlign: 'center' }}>{sensorLine(hd, t)}</P>}
         {!!hint && <P small soft style={{ textAlign: 'center' }}>{hint}</P>}
         <P small style={{ textAlign: 'center' }}>{t('坐')}{mountainOf(deg + 180).name}{t('向')}{fm.name}（{fm.yuan}{t('龙')}）{fm.kongwangWarning ? ` · ${t(fm.kongwangWarning)}` : ''}</P>
       </Card>

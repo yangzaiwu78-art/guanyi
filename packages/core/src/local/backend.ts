@@ -7,7 +7,7 @@ import { AppError } from '../errors';
 import { toHant } from '../hant';
 import {
   READING_KINDS, almanacMonth, baziReport, brandReq, buildReadingContext, calendarConvert, chatBaseContext, englishReq, extractJson, fengshuiReq, hehunReq,
-  industries, insightOf, jieqiOfYear, liurenReq, liuyaoReq, meihuaReq, namingEvaluate, namingReq, normalizeProfile, parseDate, parseJsonArray, qimenReq,
+  industries, insightOf, jieqiOfYear, liurenReq, liuyaoReq, meihuaReq, namingEvaluate, namingReq, namingChars, normalizeProfile, parseDate, parseJsonArray, qimenReq,
   qimenTopics, todayCN, xiangxueReq, zeriReq, ziweiWithInsight, need, yinzhaiReq, yinForms, haomaReq, haomaPick, birthSensitivity, rectifyBirth, EVENT_TYPES, yinVisionContext, normalizeYinVision, type Dal, type NewRecord,
 } from '../domain';
 import { PROVIDER_PRESETS, listModels, streamChat, type ChatImage, type ChatMessage, type ProviderCfg } from '../ai/providers';
@@ -186,6 +186,7 @@ export function createLocalBackend(o: LocalOptions) {
   on('POST', '/api/hehun', (b) => saveNew(hehunReq(dal, b)));
   on('POST', '/api/naming', (b) => saveNew(namingReq(dal, b)));
   on('POST', '/api/naming/evaluate', (b) => namingEvaluate(dal, b));
+  on('POST', '/api/naming/chars', (b) => namingChars(b));
   on('GET', '/api/naming/industries', () => industries());
   on('GET', '/api/naming/surnames', () => Object.keys(SURNAME_STROKES));
   on('POST', '/api/naming/brand', (b) => brandReq(dal, b));

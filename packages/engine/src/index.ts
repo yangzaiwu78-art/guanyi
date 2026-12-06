@@ -25,3 +25,5 @@ export const ENGINE_VERSION = '0.1.0';
 export * from './qimen';
 export * from './liuren';
 export * from './heading';
+export * from './hanzi';
+export * from './arlayers';

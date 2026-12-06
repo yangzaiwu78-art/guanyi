@@ -277,6 +277,8 @@ export const CHAR_DICT: CharInfo[] = RAW.split('\n').map((l) => {
 });
 export const CHAR_MAP = new Map(CHAR_DICT.map((c) => [c.char, c]));
 const BUILTIN = new Set(CHAR_DICT.map((c) => c.char));
+/** 后台导入的字：笔画、五行以导入为准（优先于自动计算） */
+export const CUSTOM_CHARS = new Set<string>();
 
 /**
  * 批量导入 / 覆盖字库（格式与内置字库相同，每行：字|繁体|康熙笔画|五行|拼音|声调|m/f/n|寓意）。
@@ -295,6 +297,7 @@ export function registerChars(text: string) {
     const idx = CHAR_DICT.findIndex((c) => c.char === char);
     if (idx >= 0) { CHAR_DICT[idx] = info; updated++; } else { CHAR_DICT.push(info); added++; }
     CHAR_MAP.set(char, info);
+    CUSTOM_CHARS.add(char);
   });
   return { added, updated, errors: errors.slice(0, 50), total: CHAR_DICT.length };
 }
@@ -302,6 +305,7 @@ export function registerChars(text: string) {
 export function resetCustomChars(builtinText = RAW) {
   for (let i = CHAR_DICT.length - 1; i >= 0; i--) if (!BUILTIN.has(CHAR_DICT[i].char)) { CHAR_MAP.delete(CHAR_DICT[i].char); CHAR_DICT.splice(i, 1); }
   registerChars(builtinText);
+  CUSTOM_CHARS.clear();
 }
 
 // 常见姓氏康熙笔画（复姓以空格分隔两字笔画）

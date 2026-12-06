@@ -174,7 +174,7 @@ test('起名与五格', () => {
   assert.ok(names[0].score >= names[19].score);
   const ev = evaluateName('欧阳明', {});
   assert.equal(ev.surname, '欧阳');
-  assert.throws(() => evaluateName('张某某'), /暂未收录/);
+  assert.throws(() => evaluateName({ surname: '张', given: 'ab' }), /汉字/);
   assert.ok(CHAR_DICT.length >= 150);
   assert.ok(Object.keys(SURNAME_STROKES).length >= 200);
 });

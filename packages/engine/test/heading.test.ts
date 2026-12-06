@@ -58,3 +58,44 @@ test('读数平均与摆动：跨 0° 也正确', async () => {
   assert.ok(Math.abs(angleDiff(s.mean, 0)) < 0.2 && s.spread <= 0.6);
   assert.ok(headingStats([10, 14, 6]).spread >= 4);
 });
+
+test('陀螺仪融合：转动时跟得上且比磁力计平稳，符号反了能自动纠正', async () => {
+  const { HeadingFusion } = await import('../src/heading');
+  // 竖拿手机向右（顺时针）匀速转 30°/秒，磁力计读数带 ±4° 噪声
+  for (const sign of [1, -1]) {
+    const f = new HeadingFusion();
+    let truth = 100, t = 0, maxErr = 0, magErrSum = 0, fusErrSum = 0, n = 0;
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+    for (let i = 0; i < 1500; i++) {
+      t += 20; truth = (truth + 30 * 0.02) % 360;
+      // 顺时针转 = 绕「向上」轴的负方向；sign=-1 模拟平台符号相反
+      const w = (-30 * Math.PI) / 180 * sign;
+      f.gyro({ x: 0, y: w, z: 0 }, { x: 0, y: 1, z: 0 }, t);
+      if (i % 2 === 0) {
+        const m = truth + rnd() * 8;
+        const h = f.mag(m);
+        if (i > 600) { const e = Math.abs(angleDiff(h, truth)); maxErr = Math.max(maxErr, e); fusErrSum += e; magErrSum += Math.abs(angleDiff(m, truth)); n++; }
+      }
+    }
+    assert.ok(maxErr < 4, `最大误差 ${maxErr}`);
+    assert.ok(fusErrSum / n < magErrSum / n, '融合后应比单用磁力计更稳');
+    assert.equal(f.gyroSign, sign === 1 ? 1 : -1);
+  }
+});
+
+test('实景罗盘叠加层：2026 丙午年太岁、岁破、三煞、五黄；八宅吉凶方', async () => {
+  const { yearArcs, bazhaiArcs, directionInfo, inArc } = await import('../src/arlayers');
+  const y = yearArcs(2026);
+  const at = (deg: number) => y.filter((a) => inArc(deg, a)).map((a) => a.label);
+  assert.ok(at(180).some((l) => l.startsWith('太岁')));
+  assert.ok(at(0).some((l) => l.startsWith('岁破')) && at(0).some((l) => l.startsWith('三煞')));
+  assert.ok(at(30).some((l) => l.startsWith('三煞')) && !at(45).some((l) => l.startsWith('三煞')));
+  assert.ok(at(175).some((l) => l.startsWith('五黄'))); // 2026 一白入中，五黄到离（南）
+  assert.ok(yearArcs(2027).filter((a) => inArc(0, a)).some((a) => a.label.startsWith('五黄'))); // 2027 九紫入中，五黄到坎（北）
+  const bz = bazhaiArcs(180); // 坐北向南：坎宅，南方离为延年
+  assert.equal(bz.filter((a) => a.tone === 'good').length, 4);
+  assert.equal(bz.find((a) => inArc(180, a))!.label, '延年');
+  const info = directionInfo(180, { year: 2026, facingDeg: 180 });
+  assert.equal(info.mountain, '午'); assert.ok(info.advice.length > 0); assert.equal(info.bazhai!.star, '延年');
+});
