@@ -59,6 +59,7 @@ export function CompassPage() {
             <p>
               <span className="chip">{x(bz.houseGua)} · {t(bz.houseGroup)}</span>
               <span className="chip">{x(fs.periodName)} · {t(fs.pattern)}</span>
+              {fs.patterns?.map((p: any) => <span key={p.name} className={`chip ${p.tone}`} title={p.text}>{t(p.name)}</span>)}
               {fs.annualCenter && <span className="chip">{year}{t('年')} {x(fs.annualCenter)}{t('入中')}</span>}
               {person && <span className={`chip ${bz.match === '宅命相配' ? 'good' : 'bad'}`}>{person.name}：{x(person.gua)}{t('命')}（{t(person.group)}）· {t(bz.match || '')}</span>}
             </p>

@@ -59,6 +59,11 @@ export function HomePage() {
                 {t('幸运色')} {d.lucky.colors.join('、')} · {t('吉方位')} {d.lucky.direction} · {t('幸运数字')} {d.lucky.numbers.join('、')} · {t('用神')} <El e={d.lucky.element} />
                 <Ask anchor={{ kind: 'daily', refId: pid, itemKey: 'daily', label: t('今日运势'), value: (d.notes || []).join('；') }} />
               </p>
+              {d.hours?.good?.length > 0 && (
+                <p className="small" style={{ margin: '.25rem 0' }}>{t('你的吉时')}：{d.hours.good.map((h: any) => <span key={h.branch} className="chip good" title={h.why.join('、')}>{t(`${h.branch}时`)} {h.range}</span>)}
+                  {d.hours.avoid?.length > 0 && <>　{t('宜避')}：{d.hours.avoid.map((h: any) => <span key={h.branch} className="chip bad" title={h.why.join('、')}>{t(`${h.branch}时`)} {h.range}</span>)}</>}</p>
+              )}
+              {d.notes?.length > 1 && <ul className="small muted" style={{ margin: '.25rem 0', paddingLeft: '1.1rem' }}>{d.notes.slice(1, 4).map((n: string) => <li key={n}>{n}</li>)}</ul>}
               <button className="quiet" onClick={() => shareCard({ brand: config?.branding?.appName || '观易', title: t('今日运势'), subtitle: `${a?.date || ''} ${a?.lunarMonthDay || ''}`,
                 lines: [`${t('综合')} ${d.overall} · ${t('事业')} ${d.career} · ${t('财运')} ${d.wealth}`, `${t('感情')} ${d.love} · ${t('健康')} ${d.health}`, `${t('幸运色')} ${d.lucky.colors.join('、')} · ${t('吉方位')} ${d.lucky.direction}`, `${t('宜')} ${a?.yi.join('、') || ''}`] })}>{t('生成分享图')}</button>
             </>

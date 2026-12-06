@@ -167,6 +167,7 @@ await step('合婚', async () => {
   await page.click('button:has-text("开始配对")');
   await page.waitForSelector('text=婚恋神煞', { timeout: 10000 });
   await page.waitForSelector('text=相处吉凶');
+  for (const k of ['年命纳音', '命卦相配', '大运同步', '依据']) await page.waitForSelector(`text=${k}`);
 });
 
 await step('合作配对（不限性别）', async () => {

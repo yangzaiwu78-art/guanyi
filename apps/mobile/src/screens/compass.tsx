@@ -53,7 +53,7 @@ export function CompassScreen() {
         <Err msg={err} />
       </Card>
       <Card>
-        <TxNote /><P>{x(bz.houseGua)} · {t(bz.houseGroup)} · {x(fs.periodName)} · {t(fs.pattern)}</P>
+        <TxNote /><P>{x(bz.houseGua)} · {t(bz.houseGroup)} · {x(fs.periodName)} · {t(fs.pattern)}{fs.patterns?.length ? ` · ${fs.patterns.map((p: any) => t(p.name)).join('、')}` : ''}</P>
         <Choice label="宅主（可选，用于命卦配宅）" value={pid} options={[{ v: '', l: t('不选') }, ...profiles.map((p) => ({ v: p.id, l: p.name }))]} onChange={setPid} />
         {person && <P small style={{ color: bz.match === '宅命相配' ? c.gold : c.red }}>{person.name}：{person.gua}{t('命')}（{t(person.group)}）· {t(bz.match || '')}</P>}
         <Field label="建成或入住年份" keyboardType="number-pad" placeholder={String(now)} value={built} onChangeText={setBuilt} />

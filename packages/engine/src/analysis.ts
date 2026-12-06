@@ -503,6 +503,28 @@ function scorePeriod(chart: BaziChart, an: BaziAnalysis, gzIdx: number, label: s
   if (relD.includes('冲')) { tags.push('冲日支'); love -= 10; health -= 5; notes.push('冲日支（夫妻宫），感情与家庭易有波动'); }
   if (relD.includes('六合')) { tags.push('合日支'); love += 10; notes.push('合日支（夫妻宫），利感情、合作'); }
   if (dayunIdx !== undefined && dayunIdx === gzIdx) { tags.push('岁运并临'); overall -= 5; health -= 5; notes.push('流年与大运干支相同（岁运并临），吉凶都会被放大'); }
+  // 与日柱：天克地冲（流年干克日干、支冲日支）、天干五合日主
+  const dayS = chart.pillars[2].stem;
+  if (controls(sEl) === STEM_ELEMENT[dayS] && relD.includes('冲')) { tags.push('天克地冲'); overall -= 6; health -= 6; notes.push(`${STEMS[s]}${BRANCHES[b]}与日柱${chart.pillars[2].name}天克地冲，主变动大，身体、感情与家宅都宜稳`); }
+  if (stemRelations(s, dayS).includes('五合')) { tags.push('合日主'); love += 5; career += 3; notes.push(`${STEMS[s]}与日主${STEMS[dayS]}五合，人缘与机会多，也易被人事牵绊`); }
+  // 冲月令：工作环境、家宅变动
+  if (branchRelations(b, chart.pillars[1].branch).includes('冲')) { tags.push('冲月令'); career -= 4; notes.push('冲月柱（月令），工作环境、住所易有变动'); }
+  // 与原局两支合成三合局：局之五行为喜用则吉，为忌则凶
+  const natal = chart.pillars.map((p) => p.branch);
+  for (const g of SANHE) {
+    if (!g.branches.includes(b)) continue;
+    const others = g.branches.filter((x) => x !== b);
+    if (others.every((x) => natal.includes(x))) {
+      const e = g.element;
+      const v = yong.includes(e) || xi.includes(e) ? 6 : ji.includes(e) ? -6 : 0;
+      overall += v; tags.push(`三合${e}局`);
+      notes.push(`与原局${others.map((x) => BRANCHES[x]).join('')}合成${g.branches.map((x) => BRANCHES[x]).join('')}${e}局，${v > 0 ? `${e}为喜用，助力明显` : v < 0 ? `${e}为忌神，压力集中` : '影响中性'}`);
+    }
+  }
+  // 运岁相冲：流年支冲大运支
+  if (dayunIdx !== undefined && branchRelations(b, dayunIdx % 12).includes('冲')) { tags.push('岁运相冲'); overall -= 4; notes.push('流年冲大运，运势起伏较大，重大决定宜多斟酌'); }
+  // 日柱空亡：吉凶减力
+  if (chart.kongwang.day.includes(BRANCHES[b])) { tags.push('空亡'); overall = 62 + (overall - 62) * 0.7; notes.push(`${BRANCHES[b]}落日柱空亡，吉凶都打折扣，事多虚而不实，宜务实`); }
   const grpS = TEN_GOD_GROUP[tgS], grpB = TEN_GOD_GROUP[tgB];
   const has = (g: string) => grpS === g || grpB === g;
   const strong = ['身强', '从强'].includes(an.strength.level);
@@ -562,10 +584,28 @@ export function dailyFortune(chart: BaziChart, an: BaziAnalysis, y: number, m: n
   const idx = dayGanzhiIndex(jdn);
   const r = scorePeriod(chart, an, idx, `${y}-${m}-${d}`);
   const luckyEl = an.yongshen.yong[0] || an.yongshen.xi[0] || '土';
+  // 个人吉时：时支五行为喜用、为天乙贵人者吉；冲日支（夫妻宫）、冲当天日支（日破）者避
+  const { yong, xi, ji } = an.yongshen;
+  const dm = chart.dayMaster.stem, dayB = chart.pillars[2].branch, todayB = idx % 12;
+  const GUI: number[][] = [[1, 7], [0, 8], [11, 9], [11, 9], [1, 7], [0, 8], [6, 2], [6, 2], [3, 5], [3, 5]];
+  const hours = Array.from({ length: 12 }, (_, hb) => {
+    const e = BRANCH_ELEMENT[hb];
+    let sc = yong.includes(e) ? 3 : xi.includes(e) ? 2 : ji.includes(e) ? -2 : 0;
+    const why: string[] = [];
+    if (yong.includes(e) || xi.includes(e)) why.push(`${e}为${yong.includes(e) ? '用神' : '喜神'}`);
+    if (GUI[dm].includes(hb)) { sc += 3; why.push('天乙贵人'); }
+    if (branchRelations(hb, dayB).includes('冲')) { sc -= 3; why.push('冲日支'); }
+    if (branchRelations(hb, todayB).includes('冲')) { sc -= 2; why.push('冲当日'); }
+    if (branchRelations(hb, dayB).includes('六合')) { sc += 1; why.push('合日支'); }
+    const start = (hb * 2 + 23) % 24;
+    return { branch: BRANCHES[hb], range: `${String(start).padStart(2, '0')}–${String((start + 2) % 24).padStart(2, '0')}`, score: sc, why };
+  });
+  const sorted = [...hours].sort((a, b) => b.score - a.score);
   return {
     ...r, date: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
     lucky: { element: luckyEl, colors: ELEMENT_COLOR[luckyEl], direction: ELEMENT_DIRECTION[luckyEl], numbers: ELEMENT_NUMBER[luckyEl] },
     nayin: nayin(idx),
+    hours: { good: sorted.filter((h) => h.score >= 3).slice(0, 3), avoid: sorted.filter((h) => h.score <= -3).slice(-2) },
   };
 }
 export { ganzhiName };

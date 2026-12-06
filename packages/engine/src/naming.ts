@@ -328,7 +328,7 @@ export function generateNames(inp: NamingInput): NameCandidate[] {
   if (len === 1) for (const a of gen ? [gen] : pool) push([a]);
   else for (const a of firstPool) for (const b of secondPool) if (a.char !== b.char) push([a, b]);
   quick.sort((x, y) => y.q - x.q);
-  const res: NameCandidate[] = [];
+  const res: (NameCandidate & { tie: number })[] = [];
   for (const { chars } of quick.slice(0, 1500)) {
     const report = evaluateName({ surname: inp.surname, given: chars.map((c) => c.char).join(''), surnameStrokes: sur, yong: inp.yong, xi, ji, gender: inp.gender, skipCombos: true });
     if (report.notes.yinlv.some((n) => n.tone === 'bad' && n.text.includes('同音，易被取笑'))) continue;
@@ -337,20 +337,23 @@ export function generateNames(inp: NamingInput): NameCandidate[] {
     if (report.wuge.luck.ren === '吉' && report.wuge.luck.zong === '吉') reasons.push(`人格${report.wuge.ren}（${report.wuge.info.ren.title}）、总格${report.wuge.zong}（${report.wuge.info.zong.title}）皆吉`);
     if (report.wuge.sancai.luck === '吉') reasons.push(`三才${report.wuge.sancai.text}`);
     if (chars.some((c) => prefer.has(c.char))) reasons.push('含偏好用字');
+    // 同分时的细排：两字都为用神 > 用神 + 喜神；三才、地格外格皆吉；两字都有精选字义
+    const tie = chars.reduce((s, c) => s + elScore(c), 0) + (report.wuge.sancai.luck === '吉' ? 0.5 : 0) + (report.wuge.luck.di === '吉' ? 0.3 : 0) + (report.wuge.luck.wai === '吉' ? 0.2 : 0) + chars.filter((c) => c.meaning).length * 0.3;
     res.push({
-      name: inp.surname + chars.map((c) => c.char).join(''), chars: chars.map(asCharInfo), score: report.score,
+      tie, name: inp.surname + chars.map((c) => c.char).join(''), chars: chars.map(asCharInfo), score: report.score,
       breakdown: { wuxing: report.parts.bazi ?? 0, wuge: report.parts.shuli + report.parts.sancai, yinlv: report.parts.yinlv, meaning: report.parts.xingyi },
       wuge: report.wuge, reasons, report: { ...report, surnameChars: [], chars: [] } as any,
     });
   }
-  res.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-  // 打散：避免前列全是同一首字
+  res.sort((a: any, b: any) => b.score - a.score || b.tie - a.tie || a.name.localeCompare(b.name));
+  // 打散：同一个字最多出现两次，避免前列都是同一个字
   const out: NameCandidate[] = [];
-  const firstCount = new Map<string, number>();
+  const count = new Map<string, number>();
   for (const r of res) {
-    const f = r.chars[0].char;
-    if ((firstCount.get(f) || 0) >= 2 && !gen) continue;
-    firstCount.set(f, (firstCount.get(f) || 0) + 1);
+    const free = r.chars.filter((c) => !gen || c.char !== gen.char);
+    if (free.some((c) => (count.get(c.char) || 0) >= 2)) continue;
+    for (const c of free) count.set(c.char, (count.get(c.char) || 0) + 1);
+    delete (r as any).tie;
     out.push(r);
     if (out.length >= (inp.limit || 30)) break;
   }

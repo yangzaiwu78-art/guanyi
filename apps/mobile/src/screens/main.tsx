@@ -34,6 +34,8 @@ export function HomeScreen({ navigation }: any) {
           <P soft small>{d.ganzhi} · {(d.tags || []).join(' ')}</P>
           <Scores s={d} />
           <View style={styles.row}><P small>{t('幸运色')} {d.lucky.colors.join('、')} · {t('吉方位')} {d.lucky.direction} · {t('幸运数字')} {d.lucky.numbers.join('、')}</P><Ask anchor={{ kind: 'daily', refId: pid, itemKey: 'daily', label: t('今日运势'), value: (d.notes || []).join('；') }} /></View>
+          {d.hours?.good?.length > 0 && <P small>{t('你的吉时')}：{d.hours.good.map((h: any) => `${t(`${h.branch}时`)} ${h.range}`).join('、')}{d.hours.avoid?.length ? `；${t('宜避')}：${d.hours.avoid.map((h: any) => `${t(`${h.branch}时`)} ${h.range}`).join('、')}` : ''}</P>}
+          {d.notes?.slice(1, 4).map((n: string) => <P key={n} small soft>· {n}</P>)}
         </>}
       </Card>
       {d && <Reading kind="daily" refId={pid} extra={{ date }} label="今日解读" />}

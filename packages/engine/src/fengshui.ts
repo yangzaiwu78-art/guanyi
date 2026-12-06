@@ -38,7 +38,7 @@ const STAR_DESC: Record<string, string> = {
   绝命: '主重大不利，宜作卫生间、储物间压制', 五鬼: '主是非、口舌与意外，宜作卫生间、杂物间', 六煞: '主感情与桃花纠纷，宜作卫生间、洗衣房', 祸害: '主小病与口舌，宜作储物间、卫生间',
 };
 // 宅（命）卦 → [生气, 天医, 延年, 伏位, 绝命, 五鬼, 六煞, 祸害] 所在宫
-const YOUNIAN: Record<string, string[]> = {
+export const YOUNIAN: Record<string, string[]> = {
   坎: ['巽', '震', '离', '坎', '坤', '艮', '乾', '兑'], 离: ['震', '巽', '坎', '离', '乾', '兑', '坤', '艮'],
   震: ['离', '坎', '巽', '震', '兑', '乾', '艮', '坤'], 巽: ['坎', '离', '震', '巽', '艮', '坤', '兑', '乾'],
   乾: ['兑', '艮', '坤', '乾', '离', '震', '坎', '巽'], 坤: ['艮', '兑', '乾', '坤', '坎', '巽', '离', '震'],
@@ -128,8 +128,19 @@ export function flyingStars(sittingDeg: number, period: number, year?: number, r
   else if (shan[face.palace] === wang && xiang[sit.palace] === wang) pattern = '上山下水';
   else if (shan[face.palace] === wang && xiang[face.palace] === wang) pattern = '双星到向';
   else if (shan[sit.palace] === wang && xiang[sit.palace] === wang) pattern = '双星到坐';
+  // 全局格局：伏吟、反吟、合十、连珠三般卦、父母三般卦
+  const outer = ['巽', '离', '坤', '震', '兑', '艮', '坎', '乾'];
+  const patterns: { name: string; tone: 'good' | 'bad'; text: string }[] = [];
+  for (const [label, g] of [['山星', shan], ['向星', xiang]] as [string, Record<string, number>][]) {
+    if (outer.every((p) => g[p] === PALACE_NUM[p])) patterns.push({ name: `${label}伏吟`, tone: 'bad', text: `五黄入中顺飞，${label}与洛书原数相同（伏吟），${label === '山星' ? '主人丁健康' : '主财运'}停滞反复` });
+    if (outer.every((p) => g[p] + PALACE_NUM[p] === 10)) patterns.push({ name: `${label}反吟`, tone: 'bad', text: `五黄入中逆飞，${label}与洛书原数对冲（反吟），${label === '山星' ? '主人丁健康' : '主财运'}起落大` });
+    if (outer.every((p) => g[p] + yun[p] === 10)) patterns.push({ name: `${label}合十`, tone: 'good', text: `${label}与运星各宫合十，气运相通，${label === '山星' ? '利人丁' : '利财运'}` });
+  }
+  const sorted = (p: string) => [yun[p], shan[p], xiang[p]].sort((a, b) => a - b);
+  if (outer.every((p) => { const [a, b, c] = sorted(p); const k = `${a}${b}${c}`; return (b === a + 1 && c === b + 1) || k === '189' || k === '129'; })) patterns.push({ name: '连珠三般卦', tone: 'good', text: '各宫运、山、向三星相连（如一二三），气运连贯，主旺丁旺财、绵延长久' });
+  if (outer.every((p) => { const [a, b, c] = sorted(p); return (b - a === 3 && c - b === 3); })) patterns.push({ name: '父母三般卦', tone: 'good', text: '各宫运、山、向三星为一四七、二五八或三六九，三元通气，主福泽长久' });
   return {
-    sitting: sit, facing: face, period, periodName: `${period}运`, chart: palaces, pattern: pattern || '一般格局',
+    sitting: sit, facing: face, period, periodName: `${period}运`, chart: palaces, pattern: pattern || '一般格局', patterns,
     annualCenter: year ? STAR_NAMES[annualStar(year)] : undefined,
     annualAlerts: annual ? (['巽', '离', '坤', '震', '中', '兑', '艮', '坎', '乾'] as const).filter((p) => [2, 3, 5, 7].includes(annual[p])).map((p) => `${PALACE_DIR[p]}（${p}宫）流年${STAR_NAMES[annual[p]]}：${ANNUAL_TEXT[annual[p]][1]}`) : [],
     note: replacement ? '替卦：山、向起星按替卦诀换为替星，飞行顺逆仍依原星；五黄到山向时以本山替星（各派有异）' : '下卦（正向飞星）；兼向超过 4.5° 时宜参看替卦盘',
@@ -161,6 +172,53 @@ const ANNUAL_TEXT: Record<number, [string, string]> = {
   8: ['八白：主正财、置业（九运为退气，仍属吉）', '宜保持整洁，可作储物、收纳区'],
   9: ['九紫：九运当旺，主喜庆、名声、红运', '宜多用、多动，适合主要活动区'],
 };
+/**
+ * 星曜组合断语（玄空：《紫白诀》《飞星赋》及通行说法）。吉凶随星的旺衰而变：当令则吉者更吉、凶者减轻，失令则反之。
+ * key 为两星由小到大。
+ */
+const COMBO: Record<string, [tone: 'good' | 'bad' | 'neutral', text: string]> = {
+  '1-4': ['good', '一四同宫：利文昌、考试与升迁（《紫白诀》：四一同宫，准发科名之显）'],
+  '1-6': ['good', '一六共宗：金水相生，利官贵、文武兼备'],
+  '1-7': ['neutral', '一七金水多情：利交际口才；失令时防桃花纠纷'],
+  '1-9': ['neutral', '一九合十、水火既济：当令则通达，失令则防心肾不调'],
+  '2-3': ['bad', '二三斗牛煞：主口舌、争执、官非'],
+  '2-5': ['bad', '二五交加：主病灾、损主（《紫白诀》：二五交加，罹死亡并生疾病）'],
+  '2-7': ['bad', '二七合火（先天火数）：防火灾，注意心血管'],
+  '2-8': ['neutral', '二八合十：土星相会，利田产；二黑失令时仍防病'],
+  '2-9': ['bad', '九紫生二黑：病符得火生，防病情加重'],
+  '3-7': ['bad', '三七叠临：防盗劫、官非（《紫白诀》：三七叠临，盗劫更见官灾）'],
+  '3-8': ['neutral', '三八为朋：木克土，防小儿与脾胃'],
+  '4-9': ['good', '四九为友：木火通明，利文才、名声'],
+  '5-9': ['bad', '五黄遇九紫：火生土，灾病加重，此宫尤忌动土'],
+  '6-7': ['bad', '六七交剑煞：主争斗、口角、破财，防刀伤'],
+  '6-8': ['good', '六八：利武职、权贵与财富（通行说法：六八武科发迹）'],
+  '6-9': ['bad', '九六火烧天门：防长辈健康、头部与肺部'],
+  '7-9': ['bad', '九七合辙：防火灾（《紫白诀》：九七合辙，常招回禄之灾）'],
+  '8-9': ['good', '八九：主喜庆、婚嫁、置业'],
+};
+const TIMELY = (s: StarStatus) => s === '当旺' || s === '生气';
+/** 一宫之内两星的组合断语；pair 注明是山向两星，还是与流年星叠加 */
+export function starCombos(shan: number, xiang: number, annual: number | undefined, period: number) {
+  const out: { pair: string; stars: [number, number]; tone: 'good' | 'bad' | 'neutral'; text: string }[] = [];
+  const seen = new Set<string>();
+  const add = (pair: string, a: number, b: number) => {
+    if (a === b) return;
+    const key = `${Math.min(a, b)}-${Math.max(a, b)}`;
+    if (seen.has(key)) return; // 同一组合只说一次
+    seen.add(key);
+    const c = COMBO[key];
+    const timely = TIMELY(starStatus(a, period)) && TIMELY(starStatus(b, period));
+    if (c) {
+      let [tone, text] = c;
+      if (tone === 'bad' && timely) text += '（两星当令，凶性减轻）';
+      if (tone === 'good' && !timely && !(TIMELY(starStatus(a, period)) || TIMELY(starStatus(b, period)))) { text += '（两星失令，吉性减弱）'; tone = 'neutral'; }
+      out.push({ pair, stars: [a, b], tone, text });
+    } else if (a === 5 || b === 5) out.push({ pair, stars: [a, b], tone: 'bad', text: `五黄同宫（${STAR_NAMES[a === 5 ? b : a]}）：此宫宜静，忌动土、装修` });
+  };
+  add('山向', shan, xiang);
+  if (annual) { add('流年与向星', xiang, annual); add('流年与山星', shan, annual); }
+  return out;
+}
 function palaceAdvice(shan: number, xiang: number, annual: number | undefined, period: number, palace: string) {
   const ss = starStatus(shan, period), xs = starStatus(xiang, period);
   const tips: string[] = [];
@@ -173,6 +231,9 @@ function palaceAdvice(shan: number, xiang: number, annual: number | undefined, p
     else tips.push(`山星${shan}${ss}：不宜堆放高大重物，作卧室时注意作息。`);
   } else tips.push('中宫宜保持开阔整洁，不宜堆放杂物或设厨卫。');
   if (annual) tips.push(`流年${STAR_NAMES[annual]}——${ANNUAL_TEXT[annual][0]}；${ANNUAL_TEXT[annual][1]}。`);
-  const good = (xs === '当旺' || xs === '生气' ? 1 : 0) + (ss === '当旺' || ss === '生气' ? 1 : 0) - (annual && [2, 3, 5, 7].includes(annual) ? 1 : 0);
-  return { shanStatus: ss, xiangStatus: xs, level: good >= 2 ? '吉' : good <= -1 ? '注意' : '平', tips };
+  const combos = palace === '中' ? [] : starCombos(shan, xiang, annual, period);
+  for (const c of combos) tips.push(`${c.pair}组合 ${c.stars.join('、')}：${c.text}`);
+  const good = (xs === '当旺' || xs === '生气' ? 1 : 0) + (ss === '当旺' || ss === '生气' ? 1 : 0) - (annual && [2, 3, 5, 7].includes(annual) ? 1 : 0)
+    + combos.filter((c) => c.tone === 'good').length * 0.5 - combos.filter((c) => c.tone === 'bad').length;
+  return { shanStatus: ss, xiangStatus: xs, level: good >= 2 ? '吉' : good <= -1 ? '注意' : '平', tips, combos };
 }

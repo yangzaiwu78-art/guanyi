@@ -146,7 +146,7 @@ test('占卜、黄历、择日、合婚、起名、风水、相学', async () =>
   assert.ok(zr.data.days.length > 0);
   const hh = await api('POST', '/api/hehun', { profileA: profileId, profileB }, admin);
   assert.equal(hh.status, 200);
-  assert.equal(hh.data.result.items.length, 5);
+  assert.equal(hh.data.result.items.length, 8);
   const nm = await api('POST', '/api/naming', { surname: '王', profileId: profileB, length: 2 }, admin);
   assert.equal(nm.status, 200);
   assert.equal(nm.data.result.names.length, 30);
@@ -446,9 +446,9 @@ test('奇门、六壬、公司起名、英文名、个人择日、字库导入�
   const zr = await api('POST', '/api/zeri', { event: '嫁娶', days: 90, profileIds: [pid] }, admin);
   assert.ok(zr.data.persons[0].fav.length > 0);
   // 后台导入字库
-  const cd = await api('PUT', '/api/admin/chardict', { text: '珂|珂|10|木|ke|1|f|美玉，品德美好' }, admin);
+  const cd = await api('PUT', '/api/admin/chardict', { text: '琤|琤|13|木|cheng|1|f|玉声清越' }, admin);
   assert.equal(cd.data.added, 1);
-  assert.equal((await api('POST', '/api/naming/evaluate', { fullName: '张珂' }, admin)).data.chars[0].element, '木');
+  assert.equal((await api('POST', '/api/naming/evaluate', { fullName: '张琤' }, admin)).data.chars[0].element, '木');
   await api('PUT', '/api/admin/chardict', { text: '' }, admin);
   // 翻译：先只有离线模板 → 返回 null；接入模型后翻译并缓存
   const t1 = await api('POST', '/api/translate', { texts: ['日主中和'] });

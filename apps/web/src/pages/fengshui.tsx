@@ -129,6 +129,7 @@ function FengshuiResult({ id }: { id: string }) {
       <div className="grid2">
         <section>
           <h2 style={{ marginTop: 0 }}>{t('玄空飞星')}（{f.periodName} · {t(f.pattern)}）<Ask anchor={A('pattern', f.pattern, `${f.periodName}，坐${f.sitting.name}向${f.facing.name}`, f.note)} /></h2>
+          {f.patterns?.length > 0 && <p className="small">{f.patterns.map((p: any) => <span key={p.name} className={`chip ${p.tone}`} title={p.text}>{t(p.name)}</span>)}　<span className="muted">{f.patterns.map((p: any) => p.text).join('；')}</span></p>}
           <div className="seg" style={{ marginBottom: '.4rem' }}><button aria-pressed={!useTi} onClick={() => setTi(false)}>{t('下卦')}</button><button aria-pressed={useTi} onClick={() => setTi(true)}>{t('替卦')}</button></div>
           {jian && <p className="small">{t('当前兼向（偏离中线超过 4.5°），宜用替卦')}</p>}
           <p className="small muted">{t('上方为南。每格左为山星、右为向星，中间为运星，下方为流年星。')}{f.annualCenter && ` ${t('今年')}${f.annualCenter}${t('入中')}`}</p>

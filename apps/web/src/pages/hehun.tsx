@@ -50,11 +50,24 @@ export function HehunPage() {
             {r.persons && <p className="small muted">{r.persons.map((p: any) => `${p.name} ${p.pillars.join(' ')}`).join(' · ')}</p>}
             <table className="plain">
               <tbody>{r.items.map((i: any) => (
-                <tr key={i.key}><td style={{ whiteSpace: 'nowrap' }}>{i.title}</td><td style={{ width: '35%' }}><div className="bar"><span style={{ width: `${(i.score / i.max) * 100}%` }} /></div></td><td>{i.score}/{i.max}</td><td className="small">{i.detail}</td><td><Ask anchor={A(i.key, i.title, `${i.score}/${i.max}`, i.detail)} /></td></tr>
+                <tr key={i.key}><td style={{ whiteSpace: 'nowrap' }}>{i.title}</td><td style={{ width: '35%' }}><div className="bar"><span style={{ width: `${(i.score / i.max) * 100}%` }} /></div></td><td>{i.score}/{i.max}</td><td className="small">{i.detail}{i.basis && <><br /><span className="muted">{t('依据')}：{i.basis}</span></>}</td><td><Ask anchor={A(i.key, i.title, `${i.score}/${i.max}：${i.detail}`, i.basis)} /></td></tr>
               ))}</tbody>
             </table>
             <ul className="small">{r.advice.map((x: string) => <li key={x}>{x}</li>)}</ul>
           </section>
+          {r.years && (r.years.good.length > 0 || r.years.avoid.length > 0) && (
+            <section className="panel">
+              <h3 style={{ marginTop: 0 }}>{r.mode === 'partner' ? t('宜启动合作的年份') : t('宜成婚的年份')}<Ask anchor={A('years', r.mode === 'partner' ? '宜启动合作的年份' : '宜成婚的年份', r.years.good.map((y: any) => `${y.year}${y.ganzhi}`).join('、'), r.years.good.map((y: any) => `${y.year}：${y.reasons.join('，')}`).join('；'))} /></h3>
+              <table className="plain small">
+                <tbody>
+                  {r.years.good.map((y: any) => <tr key={y.year}><td>{y.year} {y.ganzhi}</td><td><span className="chip good">{t('宜')}</span></td><td>{y.reasons.filter((x: string) => !/冲/.test(x)).join('；')}</td></tr>)}
+                  {r.years.avoid.map((y: any) => <tr key={y.year}><td>{y.year} {y.ganzhi}</td><td><span className="chip bad">{t('避')}</span></td><td>{y.reasons.filter((x: string) => /冲/.test(x)).join('；')}</td></tr>)}
+                </tbody>
+              </table>
+              <p className="small muted">{t('以流年红鸾天喜星动、合夫妻宫、配偶星透出为宜，冲夫妻宫、冲太岁为忌。确定年份后，可到黄历「择日」按两人八字挑选具体日子。')}</p>
+              <button onClick={() => go(`/almanac?event=${encodeURIComponent(r.mode === 'partner' ? '签约' : '嫁娶')}`)}>{r.mode === 'partner' ? t('去挑签约吉日') : t('去挑结婚吉日')}</button>
+            </section>
+          )}
           <InsightView insight={rec.data.insight} mk={A} title="相处吉凶" />
           <Reading kind="hehun" refId={id} label={`${modeLabel}报告`} />
         </>

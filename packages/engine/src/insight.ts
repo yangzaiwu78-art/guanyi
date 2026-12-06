@@ -279,6 +279,9 @@ const HEHUN_REMEDY: Record<string, string[]> = {
   shensha: ['把握红鸾天喜、合日支的年份推进关系', '桃花较旺的年份彼此多些坦诚与安全感'],
   career: ['事业上分工互补，一个主攻、一个主守', '重大投资共同决定'],
   guiren: ['多引荐彼此的人脉资源', '遇到困难时主动开口求助对方'],
+  nayin: ['年命纳音相克，传统看法认为个性互相牵制：分歧时先听完对方再表态', '大事决定前各自写下理由再讨论'],
+  gua: ['卧室与床头宜选双方命卦都属吉的方位（可在风水页分别输入两人命卦查看）', '一方睡不安稳时，可先调整床头朝向'],
+  dayun: ['一方处于谨慎期时，另一方多承担、少施压', '重大投资、置业放在双方运势都顺的年份'],
 };
 export function hehunInsight(r: any): Insight {
   const d: DeriveStep[] = [], good: Finding[] = [], bad: Finding[] = [], plan: RemedyItem[] = [];
@@ -291,6 +294,8 @@ export function hehunInsight(r: any): Insight {
       plan.push({ key: it.key, risk: `${it.title}得分偏低（${it.score}/${it.max}）`, severity: ratio < 0.3 ? '高' : '中', why: it.detail, actions: HEHUN_REMEDY[it.key] || ['多沟通、互相体谅'] });
     }
   }
+  if (r.years?.good?.length) good.push({ aspect: '宜成婚年份', text: r.years.good.slice(0, 3).map((y: any) => `${y.year}${y.ganzhi}（${y.reasons.filter((x: string) => !/冲/.test(x)).join('，')}）`).join('；'), basis: '流年红鸾天喜、合夫妻宫、配偶星透出' });
+  if (r.years?.avoid?.length) bad.push({ aspect: '宜避开的年份', text: r.years.avoid.map((y: any) => `${y.year}${y.ganzhi}（${y.reasons.filter((x: string) => /冲/.test(x)).join('，')}）`).join('；'), basis: '流年冲夫妻宫、冲太岁' });
   d.push({ step: '总评', result: `${r.total} 分 · ${r.level}`, basis: '各项加总' });
   return done(d, good, bad, plan, r.advice || []);
 }
@@ -351,6 +356,32 @@ export function fengshuiInsight(r: any): Insight {
   if (f.annualCenter) d.push({ step: '流年星', result: `${f.annualCenter}入中`, basis: '年飞星顺飞九宫' });
   if (/旺山旺向|双星到向/.test(f.pattern)) good.push({ aspect: '格局', text: `${f.pattern}，利财利丁。` }); else if (/上山下水/.test(f.pattern)) bad.push({ aspect: '格局', text: '上山下水，旺星失位，财丁两损之象。' });
   if (b.match) (b.match.includes('相配') || b.match.includes('合') ? good : bad).push({ aspect: '宅命', text: b.match });
+  for (const p of f.patterns || []) {
+    d.push({ step: '全局格局', result: p.name, basis: p.text });
+    (p.tone === 'good' ? good : bad).push({ aspect: p.name, text: p.text, basis: '玄空飞星全局格局' });
+  }
+  // 星曜组合：吉组合指出宜用之宫，凶组合给化解
+  const COMBO_FIX: Record<string, string[]> = {
+    '2-5': ['此宫保持安静，不作卧室、不动土', '传统放置金属物（如铜葫芦、铜铃）泄土气'],
+    '2-3': ['不作会客、谈判区', '传统用红色、灯光（火）化解木土相战'],
+    '3-7': ['门窗加装安全锁，贵重物品不放此方', '传统以蓝色或静水化解'],
+    '6-7': ['此方不放刀剪利器，避免在此争执', '传统用蓝黑色、静水泄金气'],
+    '7-9': ['此方远离炉灶、电器堆叠，检查电线', '传统用静水、蓝色化解'],
+    '2-7': ['检查电线与燃气，不堆易燃物', '传统用静水化解'],
+    '6-9': ['家中长辈不宜长住此方', '注意通风，传统以黄色、陶瓷（土）通关'],
+    '5-9': ['此方本年绝不动土、装修', '传统放金属物泄五黄土气'],
+    '2-9': ['病人不宜睡此方', '传统放金属物泄土气'],
+  };
+  for (const c of f.chart) {
+    for (const cb of c.advice?.combos || []) {
+      const key = `${Math.min(...cb.stars)}-${Math.max(...cb.stars)}`;
+      if (cb.tone === 'good') good.push({ aspect: `${c.direction}（${c.palace}宫）`, text: cb.text, basis: `${cb.pair}组合` });
+      else if (cb.tone === 'bad' && !cb.text.includes('凶性减轻')) {
+        bad.push({ aspect: `${c.direction}（${c.palace}宫）`, text: cb.text, basis: `${cb.pair}组合` });
+        if (COMBO_FIX[key]) plan.push({ key: `combo:${c.palace}:${key}`, risk: `${c.direction}${cb.text.split('：')[0]}`, severity: key === '2-5' || key === '5-9' ? '高' : '中', why: cb.text, actions: COMBO_FIX[key], timing: cb.pair.startsWith('流年') ? '本年（以立春换年）' : '长期' });
+      }
+    }
+  }
   for (const c of f.chart) {
     if (c.advice?.level === '吉') good.push({ aspect: c.direction, text: c.advice.tips[0] });
     if (c.advice?.level === '注意') {

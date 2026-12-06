@@ -183,7 +183,8 @@ test('合婚', () => {
   const a = computeBazi({ year: 1992, month: 3, day: 15, hour: 10, gender: 'male' });
   const b = computeBazi({ year: 1994, month: 7, day: 8, hour: 16, gender: 'female' });
   const r = hehun(a, analyzeBazi(a), b, analyzeBazi(b));
-  assert.equal(r.items.length, 5);
+  assert.equal(r.items.length, 8);
+  assert.equal(r.items.reduce((s, i) => s + i.max, 0), 100);
   assert.ok(r.total > 0 && r.total <= 100);
 });
 
@@ -429,10 +430,10 @@ test('替卦、个人择日、公司起名、英文名、字库导入', () => {
   assert.equal(new Set(brands.map((b) => [...b.name].sort().join(''))).size, 10);
   const en = suggestEnglishNames({ pinyin: ['xin', 'yi'], gender: 'female', fav: ['木'] });
   assert.ok(en[0].reasons.length > 0 && en.every((n) => n.gender !== 'm'));
-  const r = registerChars('珂|珂|10|木|ke|1|f|美玉\n错|行');
+  const r = registerChars('琤|琤|13|金|cheng|1|f|玉声清越\n错|行');
   assert.equal(r.added, 1); assert.equal(r.errors.length, 1);
   resetCustomChars();
-  assert.ok(!CHAR_DICT.some((c) => c.char === '珂'));
+  assert.ok(!CHAR_DICT.some((c) => c.char === '琤'));
   const xi = xiangxueInsight(interpretFeatures('palm', { lifeLine: 'shallow', handShape: 'metal' }));
   assert.ok(xi.bad.length === 1 && xi.good.length === 1 && xi.plan[0].actions.length >= 2);
 });

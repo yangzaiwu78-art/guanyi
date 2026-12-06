@@ -138,7 +138,7 @@ export function ProfilesScreen({ route }: any) {
 }
 
 export function HehunScreen() {
-  const { t } = useApp();
+  const { c, t } = useApp();
   const [a, setA] = useState('');
   const [b, setB] = useState('');
   const [mode, setMode] = useState<'auto' | 'couple' | 'partner'>('auto');
@@ -156,9 +156,17 @@ export function HehunScreen() {
       {r && <>
         <Card>
           <View style={styles.row}><Text style={{ fontFamily: SERIF, fontSize: 28 }}>{r.total}</Text><P soft> / 100 · {r.level}</P><Ask anchor={{ kind: 'hehun', refId: rec.id, itemKey: 'total', label: '合婚总评', value: `${r.total}分，${r.level}` }} /></View>
-          {r.items.map((i: any) => <View key={i.key} style={[styles.row, { marginTop: 6 }]}><P small style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{i.title} {i.score}/{i.max}　</Text>{i.detail}</P><Ask anchor={{ kind: 'hehun', refId: rec.id, itemKey: i.key, label: i.title, value: i.detail }} /></View>)}
+          {r.items.map((i: any) => <View key={i.key} style={[styles.row, { marginTop: 6 }]}><P small style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{i.title} {i.score}/{i.max}　</Text>{i.detail}{i.basis ? <Text style={{ color: c.soft }}>{`\n${t('依据')}：${i.basis}`}</Text> : null}</P><Ask anchor={{ kind: 'hehun', refId: rec.id, itemKey: i.key, label: i.title, value: i.detail, basis: i.basis }} /></View>)}
           {r.advice.map((x: string) => <P key={x} small soft>· {x}</P>)}
         </Card>
+        {r.years && (r.years.good.length > 0 || r.years.avoid.length > 0) && (
+          <Card>
+            <H>{r.mode === 'partner' ? t('宜启动合作的年份') : t('宜成婚的年份')}</H>
+            {r.years.good.map((y: any) => <P key={y.year} small><Text style={{ color: c.gold, fontWeight: '700' }}>{y.year} {y.ganzhi} {t('宜')}　</Text>{y.reasons.filter((x: string) => !/冲/.test(x)).join('；')}</P>)}
+            {r.years.avoid.map((y: any) => <P key={y.year} small><Text style={{ color: c.red, fontWeight: '700' }}>{y.year} {y.ganzhi} {t('避')}　</Text>{y.reasons.filter((x: string) => /冲/.test(x)).join('；')}</P>)}
+            <P small soft>{t('以流年红鸾天喜星动、合夫妻宫、配偶星透出为宜，冲夫妻宫、冲太岁为忌。确定年份后，可到黄历「择日」按两人八字挑选具体日子。')}</P>
+          </Card>
+        )}
         <InsightCards insight={rec.insight} mk={(itemKey, label, value, basis) => ({ kind: 'hehun', refId: rec.id, itemKey, label, value, basis })} title="相处吉凶" />
         <Reading kind="hehun" refId={rec.id} label="合婚报告" />
       </>}
@@ -338,6 +346,7 @@ export function FengshuiScreen() {
       {r && <>
         <Card>
           <H>{r.bazhai.houseGua} · {r.flyingStars.periodName} · {r.flyingStars.pattern}</H>
+          {r.flyingStars.patterns?.map((p: any) => <P key={p.name} small style={{ color: p.tone === 'good' ? c.gold : c.red }}>{p.name}：{p.text}</P>)}
           {r.bazhai.match && <P small>{r.bazhai.match}</P>}
           {r.bazhai.directions.map((d: any) => <View key={d.palace} style={styles.row}><P small style={{ flex: 1, color: d.luck.includes('吉') ? c.gold : c.ink }}>{t(d.direction)} {d.star}（{d.luck}）{d.personalStar ? ` / ${d.personalStar}` : ''}</P><Ask anchor={{ kind: 'fengshui', refId: rec.id, itemKey: `bazhai:${d.palace}`, label: `${d.direction}${d.star}`, value: d.desc }} /></View>)}
           {r.flyingStars.annualAlerts?.length > 0 && <View style={{ marginVertical: 6 }}><Text style={{ fontWeight: '700', color: c.red }}>{t('今年需留意')}</Text>{r.flyingStars.annualAlerts.map((x: string) => <P key={x} small>· {x}</P>)}</View>}
