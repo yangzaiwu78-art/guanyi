@@ -324,6 +324,13 @@ export function ziweiInsight(z: any): Insight {
   d.push({ step: '生年四化', result: z.sihua.map((s: any) => s.star + s.hua).join('、'), basis: `年干${z.yearGanzhi[0]}` });
   if (z.currentDaxian) d.push({ step: '当前大限', result: z.currentDaxian, basis: `大限四化：${(z.daxianSihua || []).map((s: any) => s.star + s.hua).join('、')}` });
   d.push({ step: `${z.currentYear}年流年`, result: `流年命宫${z.liunianBranch}，小限${z.xiaoxianBranch}`, basis: `流年四化：${(z.liunianSihua || []).map((s: any) => s.star + s.hua).join('、')}` });
+  const pats: any[] = z.patterns || [];
+  d.push({ step: '看格局', result: pats.map((p) => p.name).join('、') || '未见所收古格，以各宫星曜与四化为主', basis: pats.map((p) => `${p.name}：${p.basis}`).join('；') || '逐条核对命宫、身宫与三方四正' });
+  for (const p of pats) {
+    const f = { aspect: `格局·${p.name}`, text: `${p.text}${p.minus.length ? '但本盘有减力因素，力量打折。' : ''}`, basis: `${p.basis}（${p.source}${p.disputed ? '，古注有歧义，按通行读法' : ''}）` };
+    if (p.tone === 'good') good.push(f);
+    if (p.tone === 'bad') { bad.push(f); plan.push({ key: `geju:${p.name}`, risk: `格局·${p.name}`, severity: p.disputed ? '低' : '中', why: `${p.basis}。${p.text}`, actions: p.actions, timing: '长期' }); }
+  }
   const find = (star: string) => z.palaces.find((p: any) => p.stars.some((s: any) => s.name === star));
   const layers: [string, any[]][] = [['生年', z.sihua], ['大限', z.daxianSihua || []], ['流年', z.liunianSihua || []]];
   for (const [layer, list] of layers) for (const s of list) {

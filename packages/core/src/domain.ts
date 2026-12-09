@@ -8,6 +8,7 @@ import {
   baziInsight, liuyaoInsight, meihuaInsight, hehunInsight, ziweiInsight, fengshuiInsight, xiangxueInsight, qimenInsight, liurenInsight, type Insight,
 } from '@yijing/engine';
 import { AppError } from './errors';
+import { ziweiTexts, ziweiTextBrief } from './ziwei-texts';
 
 export interface Dal {
   /** 档案的出生信息（含性别） */
@@ -104,7 +105,7 @@ export function withRemedy(ins: Insight, r: ReturnType<typeof remedyKit>): Insig
   });
   return { ...ins, plan, general: [...ins.general, `幸运颜色：${r.use.colors.join('、')}；幸运数字：${r.use.numbers.join('、')}；有利时辰：${r.use.hours.slice(0, 3).join('、')}`] };
 }
-export const ziweiWithInsight = (z: ReturnType<typeof computeZiwei>) => ({ ...z, insight: ziweiInsight(z) });
+export const ziweiWithInsight = (z: ReturnType<typeof computeZiwei>) => ({ ...z, insight: ziweiInsight(z), texts: ziweiTexts(z) });
 export function slimChart(c: BaziChart) {
   return {
     gender: c.gender, solar: c.solar.text, trueSolar: c.trueSolar?.text, lunar: c.lunar.text, zodiac: c.zodiac,

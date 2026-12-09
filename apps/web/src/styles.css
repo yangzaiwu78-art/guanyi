@@ -520,3 +520,18 @@ tr.sel td { background: color-mix(in srgb, var(--tenghuang) 12%, transparent); }
 .arc-info { display: flex; flex-direction: column; gap: .15rem; margin-top: .45rem; font-size: .8rem; }
 .arc-warn.ok { color: #7be08f; }
 .arc-panel { max-height: 62vh; overflow-y: auto; }
+
+/* 紫微：格局、流月 */
+.zw-pat + .zw-pat { border-top: 1px solid var(--line); margin-top: .6rem; padding-top: .6rem; }
+.zw-pat p { margin: .2rem 0; }
+.zw-scroll { overflow-x: auto; }
+.zw-months { width: 100%; border-collapse: collapse; font-size: .875rem; white-space: nowrap; }
+.zw-months th, .zw-months td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); }
+
+/* 紫微十三维解读 */
+.zw-topics { flex-wrap: wrap; margin: .25rem 0 .5rem; }
+.zw-topics button { min-height: 32px; padding: 0 .6rem; }
+.zw-sec h4 { margin: .9rem 0 .3rem; font-size: .95rem; color: var(--dai-soft); }
+.zw-sec p { margin: .3rem 0; line-height: 1.75; }
+.zw-sec-定调 p { font-weight: 600; }
+.zw-sec-出处 p, .zw-sec-提醒 p { font-size: .875rem; }

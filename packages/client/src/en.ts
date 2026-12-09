@@ -395,6 +395,12 @@ export const EN: Record<string, string> = {
   精确时间: 'Exact time', 选择时段: 'Time range', 时刻: 'Time', 时段: 'Range', 请选择出生时段: 'Please choose a time range', '请填写出生时间，或改选「选择时段」「时辰不详」': 'Enter the time of birth, or choose “Time range” or “Time unknown”.',
   '只记得大概时间时选时段：按所选时辰排时柱，不做真太阳时换算。': 'If you only know roughly when, pick a two-hour range; the hour pillar follows it without true-solar-time adjustment.',
   '时辰不详时只排年、月、日三柱，紫微斗数需要时辰。': 'Without a time, only three pillars are charted; Zi Wei needs a time.', 按时段排盘: 'Charted by time range',
+  // 紫微进阶：格局、杂曜、飞化、流月
+  '未见所收古格，以各宫星曜与四化为主。': 'No classical pattern found; read the stars and transformations instead.', 成立条件: 'Conditions', '古注有歧义，按通行读法': 'classical notes differ; common reading used', 加分: 'Strengthened by', 减力: 'Weakened by', 应对: 'What to do',
+  年流月: ' months',月干支: 'Month pillar', 流月命宫: 'Monthly life palace', 化禄入: 'Lu enters', 化忌入: 'Ji enters', '化禄所入之宫当月较有机会，化忌所入之宫宜多留意。闰月参看本月。': 'The palace Lu enters holds opportunity that month; take care with the palace Ji enters. For a leap month, use the same month.',
+  杂曜: 'Minor stars', 十二神: 'Twelve spirits', 宫干飞化: 'Flying transformations', 自化: 'Self-transformation',
+  // 紫微十三维解读
+  十三维解读: '13-topic reading', 所看宫位: 'Palace read', '断语为传统命理的文本演绎，仅供参考，不构成预测或医疗、投资建议。': 'These readings are traditional interpretive texts for reference only, not predictions or medical or investment advice.', 命格总览: 'Overview', 感情婚姻: 'Love & marriage', 兄弟合伙: 'Siblings & partners', 迁移外出: 'Travel & moves', 人际: 'Relationships', 总览: 'Overview', 一句话定调: 'In one line', 核心论断: 'Core reading', 双星同宫: 'Paired stars', 命盘依据: 'Chart basis', 四化: 'Transformations', 辅星煞星: 'Auxiliary & malefic stars', 针对本盘: 'For this chart', 风险提醒: 'Cautions', 经典出处: 'Classical sources',
   // 第二轮新增
   紫微: 'Zi Wei', 紫微斗数: 'Zi Wei Dou Shu', 紫微斗数命盘: 'Zi Wei chart', '十二宫、主星、四化与大限': 'Twelve palaces, stars, transformations, decades', 空宫: 'Empty palace', 身: 'Body',
   命主: 'Life star', 身主: 'Body star', 生年四化: 'Birth-year transformations', 当前大限: 'Current decade', 年流年命宫在: ' annual life palace in', '红色边框为命宫，蓝色底为当年流年命宫。': 'Red border: life palace; blue background: this year’s annual palace.',

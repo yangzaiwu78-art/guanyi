@@ -1,4 +1,5 @@
 // 本机模式（手机不连服务器、不登录）测试：用内存存储模拟 AsyncStorage，用假模型服务模拟服务商。
+import { fileURLToPath } from 'node:url';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -201,7 +202,7 @@ test('本机模式：手机直接连模型服务商（Key 存安全存储），�
 test('本机模式书房：内置书 + 本机导入 TXT，查原文、原文问 AI（离线模板）', async () => {
   const fsm = await import('node:fs');
   const pathm = await import('node:path');
-  const sample = fsm.readFileSync(pathm.join(pathm.dirname(new URL(import.meta.url).pathname), '../../../apps/server/test/fixtures/sample.txt'), 'utf8');
+  const sample = fsm.readFileSync(pathm.join(pathm.dirname(fileURLToPath(import.meta.url)), '../../../apps/server/test/fixtures/sample.txt'), 'utf8');
   const packs = new Map<string, any>(), texts = new Map<string, any>();
   const books = {
     listPacks: async () => [...packs.values()],

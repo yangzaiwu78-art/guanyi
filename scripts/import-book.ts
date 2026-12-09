@@ -4,13 +4,14 @@
 //        [--ocr auto|force|off] [--vertical] [--keep-pdf] [--edition "某某刻本"]
 //   npx tsx scripts/import-book.ts --sync-mobile        只重新生成手机端内置书单
 // 扫描版 PDF 需要安装 poppler-utils 与 tesseract-ocr（含 chi_sim、chi_tra，竖排另需 chi_tra_vert）。
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CATALOG, bookIdOf, makeBook, splitBook, validateBookFile } from '@yijing/core';
 import { toSimplified } from '@yijing/engine';
 import { decodeText, pdfToPages } from '../apps/server/src/books/convert';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const booksDir = process.env.BOOKS_DIR || path.join(root, 'books');
 const args = process.argv.slice(2);
 const opt = (k: string) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : undefined; };

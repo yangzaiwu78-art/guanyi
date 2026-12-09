@@ -339,6 +339,38 @@ test('紫微：流年、大限四化与小限、三方四正', () => {
   assert.ok(ming.reading.includes('命宫'));
 });
 
+test('紫微进阶：杂曜、十二神、飞化、流月（期望值取自 iztro 独立排盘）', () => {
+  const z = computeZiwei({ calendar: 'solar', year: 1990, month: 5, day: 17, shichen: 4, gender: 'male' }, 2026);
+  const at = (b: string) => z.palaces.find((p) => p.branchName === b)!;
+  const has = (b: string, names: string) => names.split(' ').forEach((n) => assert.ok(at(b).minor.includes(n), `${b} ${n}`));
+  has('子', '天刑 天哭 天虚'); has('巳', '三台 天贵 破碎'); has('戌', '解神 龙池 台辅 旬空'); has('午', '封诰 天福 截空 天伤'); has('申', '孤辰 阴煞 天使'); has('亥', '天巫 天官 月德 旬空');
+  assert.deepEqual(at('寅').shen, { changsheng: '长生', boshi: '飞廉', jiangqian: '指背', suiqian: '白虎' });
+  assert.equal(z.months.length, 12);
+  assert.equal(z.months[4].branch, 11); assert.equal(z.months[4].ganzhi, '甲午');
+  assert.deepEqual(z.months[4].sihua, ['廉贞化禄', '破军化权', '武曲化科', '太阳化忌']);
+  for (const p of z.palaces) { assert.equal(p.fly.length, 4); assert.equal(p.fly.filter((f) => f.endsWith('入本宫')).length, p.selfHua.length); }
+});
+
+test('紫微格局：昌曲夹命合《全书》注文，凶格都有应对并列入不利', () => {
+  let chang = 0, bad = 0;
+  for (let m = 1; m <= 12; m++) for (let h = 0; h < 12; h++) {
+    const z = computeZiwei({ calendar: 'lunar', year: 1984 + (m % 10), month: m, day: 1 + h * 2, shichen: h, gender: 'male' }, 2026);
+    const b = (s: string) => z.palaces.find((p) => p.stars.some((x) => x.name === s))!.branch;
+    const ming = z.palaces.find((p) => p.name === '命宫')!.branch;
+    // 「假若命在丑宫，文昌在寅，文曲在子是也」
+    const jia = [1, 11].includes((b('文昌') - ming + 12) % 12) && (b('文昌') + b('文曲') - 2 * ming + 24) % 12 === 0;
+    assert.equal(z.patterns.some((p) => p.name === '昌曲夹命'), jia);
+    if (jia) chang++;
+    const ins = ziweiInsight(z);
+    for (const p of z.patterns.filter((x) => x.tone === 'bad')) {
+      bad++;
+      assert.ok(p.actions!.length >= 2);
+      assert.ok(ins.bad.some((x) => x.aspect === `格局·${p.name}`) && ins.plan.some((x) => x.key === `geju:${p.name}`));
+    }
+  }
+  assert.ok(chang > 0 && bad > 0);
+});
+
 test('风水建议与梅花类象、字库', () => {
   const f = flyingStars(0, 9, 2026);
   assert.ok(f.annualAlerts.some((x) => x.includes('五黄') && x.includes('离宫')));

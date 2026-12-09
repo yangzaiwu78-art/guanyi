@@ -13,6 +13,7 @@ export function ZiweiPage() {
   const id = path.split('/')[2] || '';
   const [year, setYear] = useState(new Date().getFullYear());
   const [sel, setSel] = useState<number | null>(null);
+  const [topic, setTopic] = useState('overview');
   useEffect(() => { if (!id && profiles.length) go(`/ziwei/${(profiles.find((p) => p.relation === '本人') || profiles[0]).id}`); }, [id, profiles]);
   const { data: z, error, loading } = useLoad(() => (id ? api.get(`/api/profiles/${id}/ziwei?year=${year}`) : Promise.resolve(null)), [id, year]);
   if (!profiles.length) return <Page title="紫微" sub="紫微斗数"><NeedProfile /></Page>;
@@ -37,7 +38,7 @@ export function ZiweiPage() {
               const main = p.stars.filter((s: any) => s.type === '主星');
               const other = p.stars.filter((s: any) => s.type !== '主星');
               return (
-                <div key={p.branch} className={`zw-cell ${p.name === '命宫' ? 'ming' : ''} ${p.liunianYear ? 'ln' : ''} ${inSf ? 'sf' : ''} ${selP?.branch === p.branch ? 'sel' : ''}`} style={{ gridRow: r, gridColumn: c }} role="cell" onClick={() => setSel(p.branch)}>
+                <div key={p.branch} className={`zw-cell ${p.name === '命宫' ? 'ming' : ''} ${p.liunianYear ? 'ln' : ''} ${inSf ? 'sf' : ''} ${selP?.branch === p.branch ? 'sel' : ''}`} style={{ gridRow: r, gridColumn: c }} role="cell" onClick={() => { setSel(p.branch); const tp = z.texts?.topics.find((x: any) => x.palace === p.name); if (tp) setTopic(tp.key); }}>
                   <div className="zw-main">{main.length ? main.map((s: any) => <span key={s.name}>{s.name}{s.brightness && <sub className={`bright b-${s.brightness}`}>{t(s.brightness)}</sub>}{s.hua && <em className={`hua hua-${s.hua.slice(1)}`}>{s.hua.slice(1)}</em>}{s.dxHua && <em className="hua dx" title={t('大限四化')}>{t('限')}{s.dxHua.slice(1)}</em>}{s.lnHua && <em className="hua ln" title={t('流年四化')}>{t('流')}{s.lnHua.slice(1)}</em>}</span>) : <span className="muted small">{t('空宫')}</span>}</div>
                   <div className="zw-aux">{other.map((s: any) => <span key={s.name} className={s.type === '煞星' ? 'sha' : s.type === '吉星' ? 'ji' : ''}>{s.name}{s.hua && <em className="hua">{s.hua.slice(1)}</em>}{s.dxHua && <em className="hua dx">{t('限')}{s.dxHua.slice(1)}</em>}{s.lnHua && <em className="hua ln">{t('流')}{s.lnHua.slice(1)}</em>}</span>)}</div>
                   {p.flowStars?.length > 0 && <div className="zw-flow">{p.flowStars.map((f: string) => <span key={f}>{t(f)}</span>)}</div>}
@@ -73,6 +74,9 @@ export function ZiweiPage() {
                 <TxNote /><p>{x(p.reading)}</p>
                 <p className="small muted">{t('三方四正')}：{p.sanfang.map((b: number) => `${t(nm(b).name)}${nm(b).stars.filter((x: any) => x.type === '主星').map((x: any) => x.name).join('') ? '（' + nm(b).stars.filter((x: any) => x.type === '主星').map((x: any) => x.name).join('、') + '）' : ''}`).join(' · ')}</p>
                 <p className="small muted">{t('大限')} {p.daxian.from}–{p.daxian.to}{t('岁')}{p.isDaxian ? ` · ${t('当前大限')}` : ''}{p.isXiaoxian ? ` · ${year}${t('年小限')}` : ''}{p.liunianYear ? ` · ${year}${t('年流年命宫')}` : ''}</p>
+                {p.minor.length > 0 && <p className="small muted">{t('杂曜')}：{p.minor.join('、')}</p>}
+                <p className="small muted">{t('十二神')}：{[p.shen.changsheng, p.shen.boshi, p.shen.jiangqian, p.shen.suiqian].join('、')}</p>
+                <p className="small muted">{t('宫干飞化')}（{p.ganzhi[0]}）：{x(p.fly.join('、'))}{p.selfHua.length > 0 && ` · ${t('自化')}：${x(p.selfHua.join('、'))}`}</p>
               </section>
             );
           })()}
@@ -88,6 +92,44 @@ export function ZiweiPage() {
               <p>{z.liunianSihua.map((s: any) => <span key={s.hua} className={`chip ${s.hua === '化忌' ? 'bad' : 'good'}`}>{s.star}{s.hua}</span>)}</p>
             </section>
           </div>
+          <section className="panel">
+            <h3 style={{ marginTop: 0 }}>{t('格局')}</h3>
+            {!z.patterns.length && <p className="small muted">{t('未见所收古格，以各宫星曜与四化为主。')}</p>}
+            {z.patterns.map((p: any) => (
+              <div key={p.name} className="zw-pat">
+                <p><span className={`chip ${p.tone === 'good' ? 'good' : p.tone === 'bad' ? 'bad' : ''}`}>{p.name}</span>{x(p.text)}<Ask anchor={A(`pattern:${p.name}`, `格局·${p.name}`, p.text, `${p.basis}（${p.source}）`)} /></p>
+                <p className="small muted">{t('成立条件')}：{x(p.basis)} · {x(p.source)}{p.disputed && ` · ${t('古注有歧义，按通行读法')}`}</p>
+                {p.plus.length > 0 && <p className="small muted">{t('加分')}：{x(p.plus.join('；'))}</p>}
+                {p.minus.length > 0 && <p className="small muted">{t('减力')}：{x(p.minus.join('；'))}</p>}
+                {p.actions && <p className="small">{t('应对')}：{x(p.actions.join('；'))}</p>}
+              </div>
+            ))}
+          </section>
+          <section className="panel">
+            <h3 style={{ marginTop: 0 }}>{year}{t('年流月')}<Ask anchor={A('months', `${year}年流月`, z.months.map((m: any) => `${m.label}禄入${m.lu}、忌入${m.ji}`).join('；'))} /></h3>
+            <div className="zw-scroll"><table className="zw-months">
+              <thead><tr><th>{t('农历月')}</th><th>{t('月干支')}</th><th>{t('流月命宫')}</th><th>{t('化禄入')}</th><th>{t('化忌入')}</th></tr></thead>
+              <tbody>{z.months.map((m: any) => <tr key={m.month}><td>{t(m.label)}</td><td>{m.ganzhi}</td><td>{t(m.palace)}（{BR[m.branch]}）</td><td>{t(m.lu)}</td><td>{t(m.ji)}</td></tr>)}</tbody>
+            </table></div>
+            <p className="small muted">{t('化禄所入之宫当月较有机会，化忌所入之宫宜多留意。闰月参看本月。')}</p>
+          </section>
+          {z.texts && (() => {
+            const tp = z.texts.topics.find((x: any) => x.key === topic) || z.texts.topics[0];
+            return (
+              <section className="panel zw-texts">
+                <h3 style={{ marginTop: 0 }}>{t('十三维解读')}<Ask anchor={A(`texts:${tp.key}`, `${tp.label}（${tp.palace}）`, tp.sections.find((s: any) => s.key === '定调')?.lines.join('') || '', tp.sections.find((s: any) => s.key === '总览')?.lines.join(''))} /></h3>
+                <div className="seg zw-topics" role="tablist">{z.texts.topics.map((x: any) => <button key={x.key} role="tab" aria-pressed={x.key === tp.key} onClick={() => setTopic(x.key)}>{t(x.label)}</button>)}</div>
+                <p className="small muted">{t('所看宫位')}：{t(tp.palace)}</p>
+                {tp.sections.map((s: any) => (
+                  <div key={s.key} className={`zw-sec zw-sec-${s.key}`}>
+                    <h4>{t(s.label)}</h4>
+                    {s.lines.map((l: string, i: number) => <p key={i}>{x(l)}</p>)}
+                  </div>
+                ))}
+                <p className="small muted">{x(z.texts.source)}。{t('断语为传统命理的文本演绎，仅供参考，不构成预测或医疗、投资建议。')}</p>
+              </section>
+            );
+          })()}
           <InsightView insight={z.insight} mk={A} />
           <Reading kind="ziwei" refId={id} extra={{ year }} label="紫微命盘解读" />
         </>

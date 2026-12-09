@@ -1,4 +1,5 @@
 // 后端集成测试：真实启动 HTTP 服务（内存数据库），并用本地假模型服务测试三种协议适配器
+import { fileURLToPath } from 'node:url';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -462,7 +463,7 @@ test('奇门、六壬、公司起名、英文名、个人择日、字库导入�
 });
 
 test('书房：导入 TXT / 文字版 PDF / 扫描版 PDF（OCR），查原文、阅读、搜索、原文问 AI', { timeout: 180_000 }, async () => {
-  const fx = (f: string) => fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures', f));
+  const fx = (f: string) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', f));
   const up = async (file: string, q: string, token = admin) => {
     const res = await fetch(`${base}/api/admin/books/upload?filename=${encodeURIComponent(file)}&${q}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fx(file) });
     return { status: res.status, data: await res.json() as any };

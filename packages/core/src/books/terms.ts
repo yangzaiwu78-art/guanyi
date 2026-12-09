@@ -1,6 +1,6 @@
 // 典籍检索用的术语表：推演结果里出现这些词时，可以跳到书中讲它的段落
 import {
-  ALL_HEXAGRAMS, BAZHAI_STARS, JIANG_NAMES, LIUQIN, MAIN_STARS, NAYIN, PALACE_NAMES, QM_GATES, QM_GODS, QM_STARS, SHENSHA_DESC, TEN_GODS, TIANJIANG, TWELVE_STAGES, toSimplified,
+  ALL_HEXAGRAMS, BAZHAI_STARS, JIANG_NAMES, LIUQIN, MAIN_STARS, NAYIN, PALACE_NAMES, QM_GATES, QM_GODS, QM_STARS, SHENSHA_DESC, TEN_GODS, TIANJIANG, TWELVE_STAGES, ZIWEI_PATTERN_NAMES, toSimplified,
 } from '@yijing/engine';
 
 const EXTRA = [
@@ -27,7 +27,7 @@ const EXTRA = [
 /** 全部术语（简体），长词在前 */
 export const BOOK_TERMS: string[] = [...new Set([
   ...TEN_GODS, ...Object.keys(SHENSHA_DESC), ...TWELVE_STAGES.filter((s) => s.length > 1), ...NAYIN, ...LIUQIN, ...MAIN_STARS, ...PALACE_NAMES.filter((s) => s.length > 1),
-  ...QM_STARS.filter(Boolean), ...QM_GATES.filter(Boolean), ...QM_GODS, ...TIANJIANG.filter((s) => s.length > 1), ...JIANG_NAMES, ...BAZHAI_STARS, ...EXTRA,
+  ...QM_STARS.filter(Boolean), ...QM_GATES.filter(Boolean), ...QM_GODS, ...TIANJIANG.filter((s) => s.length > 1), ...JIANG_NAMES, ...BAZHAI_STARS, ...ZIWEI_PATTERN_NAMES, ...EXTRA,
   ...ALL_HEXAGRAMS().map((h) => h.fullName),
 ])].filter((t) => t.length >= 2).sort((a, b) => b.length - a.length);
 

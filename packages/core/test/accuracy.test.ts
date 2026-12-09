@@ -1,11 +1,12 @@
 // 准确性：调候表与《穷通宝鉴》原文核对；出生时间临界提醒；过往事件校验
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { TIAOHOU, STEMS, analyzeBazi, computeBazi, toSimplified } from '@yijing/engine';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
 test('调候表与《穷通宝鉴》各月原文一致（书中有单独段落的月份逐条核对）', () => {
   const f = fs.readdirSync(path.join(root, 'books')).find((x) => x.endsWith('.pack.json') && JSON.parse(fs.readFileSync(path.join(root, 'books', x), 'utf8')).meta.title === '穷通宝鉴');

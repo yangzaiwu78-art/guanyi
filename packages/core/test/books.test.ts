@@ -1,11 +1,12 @@
 // 书房：分章分段、术语索引、推演结果查原文、全文搜索、《周易》内置
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Library, findTerms, makeBook, splitBook, CATALOG, bookIdOf, type BookChapter, type BookPack, type BookStore } from '../src/index';
 
-const sample = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '../../../apps/server/test/fixtures/sample.txt'), 'utf8');
+const sample = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../apps/server/test/fixtures/sample.txt'), 'utf8');
 const memStore = (): BookStore & { packs: Map<string, BookPack>; texts: Map<string, BookChapter[]> } => {
   const packs = new Map<string, BookPack>(), texts = new Map<string, BookChapter[]>();
   return {

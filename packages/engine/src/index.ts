@@ -14,6 +14,7 @@ export * from './fengshui';
 export * from './hehun';
 export * from './xiangxue';
 export * from './ziwei';
+export * from './ziwei-extra';
 export * from './luopan';
 export * from './insight';
 export * from './brandname';

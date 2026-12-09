@@ -2,6 +2,7 @@
 import { BRANCHES, STEMS, ZODIAC, ganzhiIndex, isYangStem, mod, nayin } from './constants';
 import { jdnFromYmd, lunarFromJdn, monthStem } from './calendar';
 import { resolveBirthTime, type BirthInput } from './bazi';
+import { detectZiweiPatterns, flowMonths, flyHua, minorStars, twelveShen, type ZiweiMonth, type ZiweiPattern, type ZiweiShen } from './ziwei-extra';
 
 export const PALACE_NAMES = ['命宫', '兄弟', '夫妻', '子女', '财帛', '疾厄', '迁移', '交友', '官禄', '田宅', '福德', '父母'] as const;
 export const MAIN_STARS = ['紫微', '天机', '太阳', '武曲', '天同', '廉贞', '天府', '太阴', '贪狼', '巨门', '天相', '天梁', '七杀', '破军'] as const;
@@ -36,6 +37,12 @@ export interface ZiweiPalace {
   /** 流年流曜：流禄、流羊、流陀、流昌、流曲、流魁、流钺、流马 */
   flowStars: string[];
   isXiaoxian?: boolean; isDaxian?: boolean;
+  /** 杂曜（天刑、天姚、龙池、截空、旬空等） */
+  minor: string[];
+  /** 长生、博士、将前、岁前十二神 */
+  shen: ZiweiShen;
+  /** 本宫宫干四化飞入何宫；selfHua 为自化 */
+  fly: string[]; selfHua: string[];
   /** 宫位含义与本宫星曜的简述 */
   meaning: string; reading: string;
 }
@@ -50,6 +57,7 @@ export interface ZiweiChart {
   currentYear: number; liunianBranch: string; currentDaxian?: string;
   daxianSihua?: { star: string; hua: string }[]; liunianSihua: { star: string; hua: string }[];
   xiaoxianBranch: string;
+  patterns: ZiweiPattern[]; months: ZiweiMonth[];
   mingSummary: string;
   notes: string[];
 }
@@ -147,6 +155,8 @@ export function computeZiwei(inp: BirthInput, currentYear = new Date().getFullYe
   const huaOf = (name: string) => { const i = SIHUA[yStem].indexOf(name); return i >= 0 ? HUA[i] : undefined; };
   const forward = isYangStem(yStem) === (inp.gender === 'male');
   const lnBranch = mod(currentYear - 4, 12);
+  const extra = { yStem, yBranch, month, day, hour, ming, shen, ju, lucun, forward };
+  const minor = minorStars(extra);
   const virtualAge = currentYear - lunar.year + 1;
   const palaces: ZiweiPalace[] = BRANCHES.map((bn, b) => {
     const nameIdx = mod(ming - b, 12);
@@ -157,7 +167,8 @@ export function computeZiwei(inp: BirthInput, currentYear = new Date().getFullYe
     return {
       branch: b, branchName: bn, stemName: STEMS[stemOf(b)], ganzhi: STEMS[stemOf(b)] + bn, name: PALACE_NAMES[nameIdx], isShen: b === shen, stars,
       daxian: { from: ju + step * 10, to: ju + step * 10 + 9 }, liunianYear: b === lnBranch ? currentYear : undefined,
-      sanfang: [], flowStars: [], meaning: '', reading: '',
+      sanfang: SANFANG(b), flowStars: [], meaning: '', reading: '',
+      minor: minor.filter(([, p]) => p === b).map(([n]) => n), shen: twelveShen(extra, b), fly: [], selfHua: [],
     };
   });
   const cur = palaces.find((p) => virtualAge >= p.daxian.from && virtualAge <= p.daxian.to);
@@ -183,7 +194,7 @@ export function computeZiwei(inp: BirthInput, currentYear = new Date().getFullYe
   for (const [n, b] of flows) palaces[b].flowStars.push(n);
   const byBranch = (b: number) => palaces[b];
   for (const p of palaces) {
-    p.sanfang = SANFANG(p.branch);
+    const f = flyHua(palaces, p, SIHUA); p.fly = f.fly; p.selfHua = f.self;
     p.meaning = PALACE_MEANING[p.name];
     const mains = p.stars.filter((x) => x.type === '主星');
     const opp = byBranch(mod(p.branch + 6, 12)).stars.filter((x) => x.type === '主星');
@@ -202,6 +213,7 @@ export function computeZiwei(inp: BirthInput, currentYear = new Date().getFullYe
     sihua: SIHUA[yStem].map((s, i) => ({ star: s, hua: HUA[i] })),
     palaces, daxianForward: forward, currentYear, liunianBranch: BRANCHES[lnBranch],
     liunianSihua: lnSihua, daxianSihua: dxSihua, xiaoxianBranch: BRANCHES[xiaoxian],
+    patterns: detectZiweiPatterns(palaces, ming, shen), months: flowMonths(palaces, lnStem, lnBranch, month, hour, SIHUA),
     mingSummary: palaces[ming].reading,
     currentDaxian: cur ? `${cur.name}（${cur.ganzhi}，${cur.daxian.from}–${cur.daxian.to}岁）` : undefined,
     notes: [...notes, '大限、小限按虚岁；庙旺利陷据《紫微斗数全书》，未列之宫作平'],

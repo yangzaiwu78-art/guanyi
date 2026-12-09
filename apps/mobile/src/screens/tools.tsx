@@ -547,6 +547,7 @@ export function ZiweiScreen() {
   const year = new Date().getFullYear();
   const { data: z, error, loading } = useLoad(() => (pid ? api.get(`/api/profiles/${pid}/ziwei?year=${year}`) : Promise.resolve(null)), [pid]);
   const order = ['命宫', '兄弟', '夫妻', '子女', '财帛', '疾厄', '迁移', '交友', '官禄', '田宅', '福德', '父母'];
+  const [topic, setTopic] = useState('overview');
   return (
     <Screen title="紫微" sub="紫微斗数">
       <ProfileSelect value={pid} onChange={setPid} />
@@ -573,8 +574,55 @@ export function ZiweiScreen() {
             {(p.stars.some((s: any) => s.dxHua || s.lnHua)) && <P small soft>{p.stars.filter((s: any) => s.dxHua || s.lnHua).map((s: any) => `${s.name}${s.dxHua ? ' ' + t('限') + s.dxHua.slice(1) : ''}${s.lnHua ? ' ' + t('流') + s.lnHua.slice(1) : ''}`).join(' · ')}</P>}
             {p.flowStars?.length > 0 && <P small style={{ color: c.blue }}>{p.flowStars.map((f: string) => t(f)).join(' ')}</P>}
             {!!p.reading && <P small style={{ marginTop: 4 }}>{p.reading}</P>}
+            {p.minor.length > 0 && <P small soft>{t('杂曜')}：{p.minor.join(' ')}</P>}
+            <P small soft>{t('十二神')}：{[p.shen.changsheng, p.shen.boshi, p.shen.jiangqian, p.shen.suiqian].join(' ')}</P>
+            <P small soft>{t('宫干飞化')}：{p.fly.join('、')}{p.selfHua.length > 0 ? ` · ${t('自化')}：${p.selfHua.join('、')}` : ''}</P>
           </Card>
         ); })}
+        <Card>
+          <H>{t('格局')}</H>
+          {!z.patterns.length && <P small soft>{t('未见所收古格，以各宫星曜与四化为主。')}</P>}
+          {z.patterns.map((p: any) => (
+            <View key={p.name} style={{ marginTop: 8 }}>
+              <View style={[styles.row, { justifyContent: 'space-between' }]}>
+                <Text style={{ fontFamily: SERIF, fontWeight: '700', color: p.tone === 'bad' ? c.red : c.ink }}>{p.name}</Text>
+                <Ask anchor={{ kind: 'ziwei', refId: pid, itemKey: `pattern:${p.name}`, label: `格局·${p.name}`, value: p.text, basis: `${p.basis}（${p.source}）`, year }} />
+              </View>
+              <P small>{p.text}</P>
+              <P small soft>{t('成立条件')}：{p.basis} · {p.source}{p.disputed ? ` · ${t('古注有歧义，按通行读法')}` : ''}</P>
+              {p.plus.length > 0 && <P small soft>{t('加分')}：{p.plus.join('；')}</P>}
+              {p.minus.length > 0 && <P small soft>{t('减力')}：{p.minus.join('；')}</P>}
+              {!!p.actions && <P small>{t('应对')}：{p.actions.join('；')}</P>}
+            </View>
+          ))}
+        </Card>
+        <Card>
+          <H>{`${year}${t('年流月')}`}</H>
+          {z.months.map((m: any) => <P small key={m.month}>{t(m.label)} {m.ganzhi} · {t('流月命宫')} {t(m.palace)} · {t('化禄入')} {t(m.lu)} · {t('化忌入')} {t(m.ji)}</P>)}
+        </Card>
+        {z.texts && (() => { const tp = z.texts.topics.find((x: any) => x.key === topic) || z.texts.topics[0]; return (
+          <Card>
+            <View style={[styles.row, { justifyContent: 'space-between' }]}>
+              <H>{t('十三维解读')}</H>
+              <Ask anchor={{ kind: 'ziwei', refId: pid, itemKey: `texts:${tp.key}`, label: `${tp.label}（${tp.palace}）`, value: tp.sections.find((s: any) => s.key === '定调')?.lines.join('') || '', year }} />
+            </View>
+            <View style={[styles.row, { flexWrap: 'wrap', marginVertical: 6 }]}>
+              {z.texts.topics.map((x: any) => (
+                <Pressable key={x.key} onPress={() => setTopic(x.key)} accessibilityRole="button" accessibilityState={{ selected: x.key === tp.key }} style={{ borderWidth: 1, borderColor: x.key === tp.key ? c.red : c.line, borderRadius: 3, paddingHorizontal: 8, paddingVertical: 4, marginRight: 6, marginBottom: 6 }}>
+                  <Text style={{ color: x.key === tp.key ? c.red : c.ink }}>{t(x.label)}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <P small soft>{t('所看宫位')}：{t(tp.palace)}</P>
+            {tp.sections.map((s: any) => (
+              <View key={s.key} style={{ marginTop: 8 }}>
+                <Text style={{ fontFamily: SERIF, fontWeight: '700', color: c.soft }}>{t(s.label)}</Text>
+                {s.lines.map((l: string, i: number) => <P small key={i} style={{ marginTop: 4 }}>{l}</P>)}
+              </View>
+            ))}
+            <P small soft style={{ marginTop: 8 }}>{z.texts.source}。{t('断语为传统命理的文本演绎，仅供参考，不构成预测或医疗、投资建议。')}</P>
+          </Card>
+        ); })()}
         <InsightCards insight={z.insight} mk={(itemKey, label, value, basis) => ({ kind: 'ziwei', refId: pid, itemKey, label, value, basis, year })} />
         <Reading kind="ziwei" refId={pid} extra={{ year }} label="紫微命盘解读" />
       </>}
