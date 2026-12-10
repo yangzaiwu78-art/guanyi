@@ -10,6 +10,7 @@ import { ArCompassModal, type MShot } from '../arcompass';
 import { YinPhotoWallM } from '../yinphotos';
 import { CharPeekM, NameReportM } from '../namereport';
 import * as DocumentPicker from 'expo-document-picker';
+import Constants from 'expo-constants';
 import Svg, { Line as SvgLine, Polygon as SvgPolygon } from 'react-native-svg';
 import { MOUNTAINS, SHICHEN_OPTIONS } from '@yijing/engine';
 import { LuopanView } from '../luopan';
@@ -23,7 +24,7 @@ export function ToolsScreen({ navigation }: any) {
   const items: [string, string, string, string][] = [
     ['Ziwei', '紫微斗数', '十二宫、主星、四化与大限', 'ziwei'], ['Hehun', '合婚 · 配对', '两人的五行与夫妻宫', 'hehun'], ['Naming', '起名改名', '按喜用神与五格起名', 'naming'],
     ['Haoma', '号码吉凶', '手机号、车牌号，按八字选号', 'haoma'], ['Compass', '风水罗盘', '二十四山、八宅、玄空飞星', 'luopan'], ['Fengshui', '阳宅风水', '住宅、办公、店铺：户型与方位', 'yangzhai'],
-    ['Yinzhai', '阴宅风水', '墓地：坐向、水口、形峦与年家吉凶', 'yinzhai'], ['Shishi', '奇门 · 六壬', '择方位、择时', 'shishi'], ['Xiang', '手相面相', '拍照识别后逐项确认', 'xiang'],
+    ['Yinzhai', '阴宅风水', '墓地：坐向、水口、形峦与年家吉凶', 'yinzhai'], ['Shishi', '奇门 · 六壬', '择方位、择时', 'shishi'], ['Xiang', '手相面相', '拍照识别后逐项确认', 'xiang'], ['Xuetang', '易学学堂', '六十四卦与八卦', 'xuetang'],
     ['Books', '典籍书房', '古籍原文，可搜索、可问 AI', 'books'], ['Profiles', '命主档案', '命主信息', 'profiles'], ['Records', '我的记录', '卦例、报告与批注', 'records'],
   ];
   const { c, t } = useApp();
@@ -451,6 +452,9 @@ export function RecordScreen({ route }: any) {
   );
 }
 
+/** 「我的」里显示的版本号，取自 app.json，用来确认手机上装的是不是新包 */
+const APP_VERSION = `v${Constants.expoConfig?.version || '?'}`;
+
 export function MeScreen() {
   const { t, lang, setLang, user, refreshUser, refreshProfiles } = useApp();
   const [mode, setMode] = useState<'register' | 'login'>('register');
@@ -466,6 +470,7 @@ export function MeScreen() {
       <Card>
         <H>{t('语言')}</H>
         <Seg value={lang} options={(Object.keys(LANG_LABEL) as Lang[]).map((l) => [l, LANG_LABEL[l]] as [Lang, string])} onChange={setLang} />
+        <P small soft style={{ marginTop: 6 }}>{t('版本')} {APP_VERSION}</P>
       </Card>
       <MyModelCard />
       <ReminderCard />
@@ -477,6 +482,7 @@ export function MeScreen() {
       <Card>
         <H>{t('语言')}</H>
         <Seg value={lang} options={(Object.keys(LANG_LABEL) as Lang[]).map((l) => [l, LANG_LABEL[l]] as [Lang, string])} onChange={setLang} />
+        <P small soft style={{ marginTop: 6 }}>{t('版本')} {APP_VERSION}</P>
       </Card>
       <Card>
         <H>{t('账户')}</H>

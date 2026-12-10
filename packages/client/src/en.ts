@@ -399,6 +399,7 @@ export const EN: Record<string, string> = {
   '未见所收古格，以各宫星曜与四化为主。': 'No classical pattern found; read the stars and transformations instead.', 成立条件: 'Conditions', '古注有歧义，按通行读法': 'classical notes differ; common reading used', 加分: 'Strengthened by', 减力: 'Weakened by', 应对: 'What to do',
   年流月: ' months',月干支: 'Month pillar', 流月命宫: 'Monthly life palace', 化禄入: 'Lu enters', 化忌入: 'Ji enters', '化禄所入之宫当月较有机会，化忌所入之宫宜多留意。闰月参看本月。': 'The palace Lu enters holds opportunity that month; take care with the palace Ji enters. For a leap month, use the same month.',
   杂曜: 'Minor stars', 十二神: 'Twelve spirits', 宫干飞化: 'Flying transformations', 自化: 'Self-transformation',
+  版本: 'Version',
   // 紫微十三维解读
   十三维解读: '13-topic reading', 所看宫位: 'Palace read', '断语为传统命理的文本演绎，仅供参考，不构成预测或医疗、投资建议。': 'These readings are traditional interpretive texts for reference only, not predictions or medical or investment advice.', 命格总览: 'Overview', 感情婚姻: 'Love & marriage', 兄弟合伙: 'Siblings & partners', 迁移外出: 'Travel & moves', 人际: 'Relationships', 总览: 'Overview', 一句话定调: 'In one line', 核心论断: 'Core reading', 双星同宫: 'Paired stars', 命盘依据: 'Chart basis', 四化: 'Transformations', 辅星煞星: 'Auxiliary & malefic stars', 针对本盘: 'For this chart', 风险提醒: 'Cautions', 经典出处: 'Classical sources',
   // 第二轮新增

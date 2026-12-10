@@ -12,6 +12,7 @@ import { YinzhaiScreen } from './screens/yinzhai';
 import { AlmanacScreen, BaziScreen, DivineResultScreen, DivineScreen, HomeScreen } from './screens/main';
 import { CompassScreen } from './screens/compass';
 import { ShishiScreen } from './screens/shishi';
+import { XuetangScreen } from './screens/xuetang';
 import { ZiweiScreen, FengshuiScreen, HehunScreen, MeScreen, NamingScreen, ProfilesScreen, RecordScreen, RecordsScreen, ToolsScreen, XiangScreen } from './screens/tools';
 
 const Tab = createBottomTabNavigator();
@@ -48,6 +49,7 @@ function Root() {
         <Stack.Screen name="Naming" component={NamingScreen} options={{ title: t('起名') }} />
         <Stack.Screen name="Compass" component={CompassScreen} options={{ title: t('风水罗盘') }} />
         <Stack.Screen name="Shishi" component={ShishiScreen} options={{ title: t('奇门 · 六壬') }} />
+        <Stack.Screen name="Xuetang" component={XuetangScreen} options={{ title: t('易学学堂') }} />
         <Stack.Screen name="Fengshui" component={FengshuiScreen} options={{ title: t('阳宅风水') }} />
         <Stack.Screen name="Yinzhai" component={YinzhaiScreen} options={{ title: t('阴宅风水') }} />
         <Stack.Screen name="Haoma" component={HaomaScreen} options={{ title: t('号码吉凶') }} />
