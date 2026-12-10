@@ -10,6 +10,7 @@ import { ArCompassModal, type MShot } from '../arcompass';
 import { YinPhotoWallM } from '../yinphotos';
 import { CharPeekM, NameReportM } from '../namereport';
 import * as DocumentPicker from 'expo-document-picker';
+import Svg, { Line as SvgLine, Polygon as SvgPolygon } from 'react-native-svg';
 import { MOUNTAINS, SHICHEN_OPTIONS } from '@yijing/engine';
 import { LuopanView } from '../luopan';
 import { sensorLine, useLiveCompass } from '../heading';
@@ -546,25 +547,107 @@ export function ZiweiScreen() {
   useEffect(() => { if (!pid && profiles.length) setPid((profiles.find((p) => p.relation === '本人') || profiles[0]).id); }, [profiles, pid]);
   const year = new Date().getFullYear();
   const { data: z, error, loading } = useLoad(() => (pid ? api.get(`/api/profiles/${pid}/ziwei?year=${year}`) : Promise.resolve(null)), [pid]);
-  const order = ['命宫', '兄弟', '夫妻', '子女', '财帛', '疾厄', '迁移', '交友', '官禄', '田宅', '福德', '父母'];
   const [topic, setTopic] = useState('overview');
+  const [sel, setSel] = useState<number | null>(null);
+  const [box, setBox] = useState({ w: 0, h: 0, top: 0, bot: 0 });
+  useEffect(() => setSel(null), [pid]);
+  const BR = '子丑寅卯辰巳午未申酉戌亥';
+  const huaColor = (h: string) => (h.endsWith('禄') ? c.mu : h.endsWith('权') ? c.gold : h.endsWith('科') ? c.blue : c.red);
+  const Hua = ({ h, pre }: { h: string; pre?: string }) => <Text style={{ fontSize: 9, color: '#fff', backgroundColor: huaColor(h) }}>{pre ? t(pre) : ''}{h.slice(1)}</Text>;
+  // 十二宫方盘：外圈 12 宫，中间 2×2 为命盘信息
+  const board = (() => {
+    if (!z) return null;
+    const selB = sel ?? BR.indexOf(z.mingBranch);
+    const selP = z.palaces[selB];
+    const cell = (b: string) => {
+      const p = z.palaces.find((x: any) => BR[x.branch] === b);
+      if (!p) return <View key={b} style={{ flex: 1 }} />;
+      const main = p.stars.filter((s: any) => s.type === '主星');
+      const other = p.stars.filter((s: any) => s.type !== '主星');
+      const isSel = selP?.branch === p.branch;
+      const inSf = selP?.sanfang?.includes(p.branch);
+      return (
+        <Pressable key={b} accessibilityRole="button" accessibilityLabel={`${t(p.name)} ${p.ganzhi}`} accessibilityState={{ selected: isSel }}
+          onPress={() => { setSel(p.branch); const tp = z.texts?.topics.find((x: any) => x.palace === p.name); if (tp) setTopic(tp.key); }}
+          style={{ flex: 1, minHeight: 112, padding: 3, backgroundColor: isSel ? c.line : p.liunianYear ? c.blue + '2a' : inSf ? c.bg : c.paper, borderWidth: p.name === '命宫' ? 2 : isSel ? 1.5 : 0, borderColor: p.name === '命宫' ? c.red : c.blue, margin: 0.5 }}>
+          <View style={{ flex: 1 }}>
+            {main.length ? main.map((s: any) => (
+              <Text key={s.name} style={{ fontFamily: SERIF, fontSize: 13, fontWeight: '700', color: c.ink }}>
+                {s.name}{!!s.brightness && <Text style={{ fontSize: 8, fontWeight: '400', color: c.gold }}>{t(s.brightness)}</Text>}
+                {!!s.hua && <Hua h={s.hua} />}{!!s.dxHua && <Hua h={s.dxHua} pre="限" />}{!!s.lnHua && <Hua h={s.lnHua} pre="流" />}
+              </Text>
+            )) : <Text style={{ fontSize: 11, color: c.soft }}>{t('空宫')}</Text>}
+            <Text style={{ fontSize: 10, lineHeight: 13, marginTop: 2 }}>
+              {other.map((s: any) => (
+                <Text key={s.name} style={{ color: s.type === '煞星' ? c.red : s.type === '吉星' ? c.ink : c.soft }}>
+                  {s.name}{!!s.hua && <Hua h={s.hua} />}{!!s.dxHua && <Hua h={s.dxHua} pre="限" />}{!!s.lnHua && <Hua h={s.lnHua} pre="流" />}{' '}
+                </Text>
+              ))}
+            </Text>
+            {p.flowStars?.length > 0 && <Text style={{ fontSize: 9, color: c.blue }}>{p.flowStars.map((f: string) => t(f)).join(' ')}</Text>}
+          </View>
+          <Text style={{ fontSize: 10, color: c.red, fontWeight: '700' }} numberOfLines={1}>
+            {t(p.name)}{p.isShen ? `·${t('身')}` : ''}{p.isDaxian ? <Text style={{ color: c.soft, fontWeight: '400' }}> {t('限')}</Text> : null}{p.isXiaoxian ? <Text style={{ color: c.soft, fontWeight: '400' }}> {t('小')}</Text> : null}
+          </Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={{ fontSize: 9, color: c.soft }}>{p.daxian.from}–{p.daxian.to}</Text>
+            <Text style={{ fontSize: 9, color: p.liunianYear ? c.blue : c.soft, fontWeight: p.liunianYear ? '700' : '400' }}>{p.ganzhi}</Text>
+          </View>
+        </Pressable>
+      );
+    };
+    const row = (bs: string) => <View style={{ flexDirection: 'row' }}>{[...bs].map(cell)}</View>;
+    // 三方四正连线：端点贴着中宫边框（4×4 坐标）；本宫—财帛位—官禄位成三角，本宫—对宫虚线
+    const PT: Record<string, [number, number]> = { 巳: [1, 1], 午: [1.5, 1], 未: [2.5, 1], 申: [3, 1], 辰: [1, 1.5], 酉: [3, 1.5], 卯: [1, 2.5], 戌: [3, 2.5], 寅: [1, 3], 丑: [1.5, 3], 子: [2.5, 3], 亥: [3, 3] };
+    // 中宫的上下边界按实际行高算（外圈各行高度不一定相等）
+    const xs = [0, box.w / 4, box.w / 2, (box.w * 3) / 4, box.w];
+    const ys = [0, box.top, (box.top + box.bot) / 2, box.bot, box.h];
+    const at = (v: number, arr: number[]) => { const i = Math.floor(v); return i >= 4 ? arr[4] : arr[i] + (v - i) * (arr[i + 1] - arr[i]); };
+    const pt = (k: number) => { const [x, y] = PT[BR[(selP.branch + k) % 12]]; return [at(x, xs), at(y, ys)]; };
+    const [a, w, g, d] = [pt(0), pt(4), pt(8), pt(6)];
+    return (
+      <View onLayout={(e) => { const { width, height } = e.nativeEvent.layout; setBox((b) => ({ ...b, w: width - 2, h: height - 2 })); }}
+        style={{ backgroundColor: c.line, borderWidth: 1, borderColor: c.line, marginBottom: 10, position: 'relative' }}>
+        {box.w > 0 && box.bot > 0 && (
+          <Svg width={box.w} height={box.h} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, zIndex: 2 }}>
+            <SvgPolygon points={`${a.join(',')} ${w.join(',')} ${g.join(',')}`} fill="none" stroke={c.blue} strokeWidth={1.5} strokeOpacity={0.75} />
+            <SvgLine x1={a[0]} y1={a[1]} x2={d[0]} y2={d[1]} stroke={c.blue} strokeWidth={1.5} strokeOpacity={0.75} strokeDasharray="5 4" />
+          </Svg>
+        )}
+        {row('巳午未申')}
+        <View style={{ flexDirection: 'row' }} onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setBox((b) => ({ ...b, top: y - 1, bot: y - 1 + height })); }}>
+          <View style={{ flex: 1 }}>{cell('辰')}{cell('卯')}</View>
+          <View style={{ flex: 2, margin: 0.5, backgroundColor: c.paper, padding: 6, justifyContent: 'center', alignItems: 'center' }}>
+            <Text style={{ fontFamily: SERIF, fontSize: 18, fontWeight: '700', color: c.ink }}>{z.juName}</Text>
+            <Text style={{ fontSize: 11, color: c.ink, textAlign: 'center', marginTop: 2 }}>{z.yearGanzhi}{t('年')} · {t('属')}{z.zodiac} · {z.gender === 'male' ? t('男') : t('女')} · {z.hourBranch}</Text>
+            <Text style={{ fontSize: 10, color: c.soft, textAlign: 'center' }}>{z.lunar}</Text>
+            <Text style={{ fontSize: 11, color: c.ink, textAlign: 'center', marginTop: 2 }}>{t('命宫')} {z.mingBranch} · {t('身宫')} {t(z.shenPalaceName)}</Text>
+            <Text style={{ fontSize: 11, color: c.ink, textAlign: 'center' }}>{t('命主')} {z.mingZhu} · {t('身主')} {z.shenZhu}</Text>
+            <Text style={{ fontSize: 11, color: c.ink, textAlign: 'center', marginTop: 2 }}>{t('生年四化')}：{z.sihua.map((s: any) => `${s.star}${s.hua.slice(1)}`).join(' ')}</Text>
+            <Text style={{ fontSize: 10, color: c.soft, textAlign: 'center', marginTop: 2 }}>{t('当前大限')}：{z.currentDaxian || '—'}</Text>
+            <Text style={{ fontSize: 10, color: c.soft, textAlign: 'center' }}>{year}{t('年流年命宫在')} {z.liunianBranch} · {t('小限在')} {z.xiaoxianBranch}</Text>
+          </View>
+          <View style={{ flex: 1 }}>{cell('酉')}{cell('戌')}</View>
+        </View>
+        {row('寅丑子亥')}
+      </View>
+    );
+  })();
+  const selPalace = z ? z.palaces[sel ?? BR.indexOf(z.mingBranch)] : null;
   return (
     <Screen title="紫微" sub="紫微斗数">
       <ProfileSelect value={pid} onChange={setPid} />
       {loading && <Loading />}
       <Err msg={error} />
       {z && <>
+        {board}
+        <P small soft>{t('红色边框为命宫，蓝色底为当年流年命宫。点击任一宫位查看释义，浅色底为该宫的三方四正。「限」为大限四化，「流」为流年四化。')}</P>
         <Card>
-          <H>{z.juName}</H>
-          <P small soft>{z.yearGanzhi} · {z.lunar} · {z.hourBranch}</P>
-          <P small>{t('命主')} {z.mingZhu} · {t('身主')} {z.shenZhu} · {t('身宫')} {t(z.shenPalaceName)}</P>
-          <P small>{t('生年四化')}：{z.sihua.map((s: any) => s.star + s.hua).join('、')}</P>
-          <P small>{t('当前大限')}：{z.currentDaxian}</P>
           {z.daxianSihua && <P small>{t('大限四化')}：{z.daxianSihua.map((s: any) => s.star + s.hua).join('、')}</P>}
           {z.liunianSihua && <P small>{year}{t('年流年四化')}：{z.liunianSihua.map((s: any) => s.star + s.hua).join('、')} · {t('小限')} {z.xiaoxianBranch}</P>}
         </Card>
-        {order.map((n) => { const p = z.palaces.find((x: any) => x.name === n); if (!p) return null; return (
-          <Card key={n} style={p.name === '命宫' ? { borderColor: c.red } : undefined}>
+        {[selPalace].filter(Boolean).map((p: any) => (
+          <Card key={p.branch} style={p.name === '命宫' ? { borderColor: c.red } : undefined}>
             <View style={[styles.row, { justifyContent: 'space-between' }]}>
               <Text style={{ fontFamily: SERIF, fontWeight: '700', color: c.red }}>{t(p.name)}{p.isShen ? ` · ${t('身')}` : ''} <Text style={{ color: c.soft, fontWeight: '400' }}>{p.ganzhi} · {p.daxian.from}–{p.daxian.to}</Text></Text>
               <Ask anchor={{ kind: 'ziwei', refId: pid, itemKey: `palace:${p.name}`, label: `${p.name}（${p.ganzhi}）`, value: p.stars.map((s: any) => s.name + (s.hua || '')).join('、') || '空宫', year }} />
@@ -577,8 +660,9 @@ export function ZiweiScreen() {
             {p.minor.length > 0 && <P small soft>{t('杂曜')}：{p.minor.join(' ')}</P>}
             <P small soft>{t('十二神')}：{[p.shen.changsheng, p.shen.boshi, p.shen.jiangqian, p.shen.suiqian].join(' ')}</P>
             <P small soft>{t('宫干飞化')}：{p.fly.join('、')}{p.selfHua.length > 0 ? ` · ${t('自化')}：${p.selfHua.join('、')}` : ''}</P>
+            <P small soft>{t('三方四正')}：{p.sanfang.map((b: number) => t(z.palaces[b].name)).join(' · ')}</P>
           </Card>
-        ); })}
+        ))}
         <Card>
           <H>{t('格局')}</H>
           {!z.patterns.length && <P small soft>{t('未见所收古格，以各宫星曜与四化为主。')}</P>}

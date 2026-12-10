@@ -270,6 +270,10 @@ table.plain th { font-weight: 600; color: var(--dai-soft); font-size: .8125rem; 
 .zw-cell { cursor: pointer; }
 .zw-cell.sf { background: color-mix(in srgb, var(--shiqing) 8%, var(--paper)); }
 .zw-cell.sel { outline: 2px solid var(--shiqing); outline-offset: -2px; }
+.zw-board { position: relative; }
+.zw-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.zw-lines polygon, .zw-lines line { fill: none; stroke: var(--shiqing); stroke-width: 1.5; vector-effect: non-scaling-stroke; opacity: .75; }
+.zw-lines .opp { stroke-dasharray: 5 4; }
 .zw-cell .hua.dx { background: none; color: var(--shiqing); border: 1px solid currentColor; }
 .zw-cell .hua.ln { background: none; color: var(--tenghuang); border: 1px solid currentColor; }
 .zw-name .tag { margin-left: .2rem; font-size: .65rem; border: 1px solid var(--line); padding: 0 .15rem; color: var(--dai-soft); }

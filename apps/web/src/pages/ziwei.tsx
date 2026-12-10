@@ -1,10 +1,41 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Ask, ErrorText, NeedProfile, Page, ProfilePicker, Reading, Spinner, TxNote, api, go, useApp, useLoad, useRoute, useTx } from '../lib';
 import { InsightView } from '../insight';
 
 // 十二宫在方盘上的位置（行、列），中间 2×2 为命盘信息
 const CELL: Record<string, [number, number]> = { 巳: [1, 1], 午: [1, 2], 未: [1, 3], 申: [1, 4], 辰: [2, 1], 酉: [2, 4], 卯: [3, 1], 戌: [3, 4], 寅: [4, 1], 丑: [4, 2], 子: [4, 3], 亥: [4, 4] };
 const BR = '子丑寅卯辰巳午未申酉戌亥';
+// 每宫贴着中宫边框的连线端点（方盘 4×4 坐标）
+const PT: Record<string, [number, number]> = { 巳: [1, 1], 午: [1.5, 1], 未: [2.5, 1], 申: [3, 1], 辰: [1, 1.5], 酉: [3, 1.5], 卯: [1, 2.5], 戌: [3, 2.5], 寅: [1, 3], 丑: [1.5, 3], 子: [2.5, 3], 亥: [3, 3] };
+/** 三方四正连线：本宫—财帛位—官禄位成三角，本宫—对宫虚线。端点按中宫的实际位置换算，行高不等也对得上 */
+function SanfangLines({ branch }: { branch: number }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [g, setG] = useState<{ w: number; h: number; x0: number; x1: number; y0: number; y1: number } | null>(null);
+  useLayoutEffect(() => {
+    const board = ref.current?.parentElement;
+    const center = board?.querySelector('.zw-center') as HTMLElement | null;
+    if (!board || !center) return;
+    const measure = () => {
+      const b = board.getBoundingClientRect(), c = center.getBoundingClientRect();
+      setG({ w: b.width, h: b.height, x0: c.left - b.left, x1: c.right - b.left, y0: c.top - b.top, y1: c.bottom - b.top });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(board);
+    return () => ro.disconnect();
+  }, []);
+  const p = (k: number) => {
+    const [ux, uy] = PT[BR[(branch + k) % 12]];
+    return g ? [g.x0 + ((ux - 1) / 2) * (g.x1 - g.x0), g.y0 + ((uy - 1) / 2) * (g.y1 - g.y0)] : [0, 0];
+  };
+  const [a, w, c, d] = [p(0), p(4), p(8), p(6)];
+  return (
+    <svg ref={ref} className="zw-lines" viewBox={g ? `0 0 ${g.w} ${g.h}` : '0 0 1 1'} aria-hidden="true">
+      {g && <polygon points={`${a.join(',')} ${w.join(',')} ${c.join(',')}`} />}
+      {g && <line x1={a[0]} y1={a[1]} x2={d[0]} y2={d[1]} className="opp" />}
+    </svg>
+  );
+}
 
 export function ZiweiPage() {
   const { t, profiles, ask } = useApp();
@@ -59,6 +90,7 @@ export function ZiweiPage() {
               <p className="small">{t('生年四化')}：{z.sihua.map((s: any) => `${s.star}${s.hua.slice(1)}`).join(' ')}<Ask anchor={A('sihua', '生年四化', z.sihua.map((s: any) => s.star + s.hua).join('、'))} /></p>
               <p className="small">{t('当前大限')}：{z.currentDaxian || '—'}<br />{year}{t('年流年命宫在')} {z.liunianBranch} · {t('小限在')} {z.xiaoxianBranch}</p>
             </div>
+            <SanfangLines branch={z.palaces[selB].branch} />
           </div>
           <div className="row no-print" style={{ margin: '.75rem 0' }}>
             <button className="primary" onClick={() => ask(A('free', '整张紫微盘', `${z.juName}，命宫${z.mingBranch}，${z.currentDaxian || ''}`, z.mingSummary))}>{t('就这张命盘自由提问')}</button>
