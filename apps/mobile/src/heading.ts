@@ -31,6 +31,8 @@ export function useDeviceHeading(active: boolean, offset = 0): DeviceHeading {
     let dead = false, mode: 'camera' | 'top' = 'camera', last = 0;
     const f = new HeadingFusion();
     const subs: { remove: () => void }[] = [];
+    // 异步建立的订阅：若此时已关闭（dead），立即取消，避免每开关一次就残留一个系统罗盘监听
+    const keep = (s: { remove: () => void }) => { if (dead) { try { s.remove(); } catch { /* 已失效 */ } } else subs.push(s); };
     const sign = Platform.OS === 'ios' ? -1 : 1; // iOS 加速度计符号与安卓相反
     let acc = { x: 0, y: 1, z: 0 }, up = { x: 0, y: 1, z: 0 };
     let pose = { upright: true, roll: 0, elevation: 0 }, accuracy: number | null = null, interference = false;
@@ -67,12 +69,14 @@ export function useDeviceHeading(active: boolean, offset = 0): DeviceHeading {
         }));
         if (Platform.OS === 'ios') {
           const p = await Location.requestForegroundPermissionsAsync();
+          if (dead) return;
           if (!p.granted) throw new Error('需要定位权限才能读取罗盘（只用于方向，不记录位置）');
-          subs.push(await Location.watchHeadingAsync((h: any) => {
+          keep(await Location.watchHeadingAsync((h: any) => {
+            if (dead) return;
             sensors.mag = true;
             accuracy = typeof h.accuracy === 'number' ? h.accuracy : null;
             f.mag(h.magHeading, accuracy !== null && accuracy < 2 ? 0.4 : 1);
-            push(true);
+            push(); // 系统罗盘回调很频繁，与陀螺仪共用 60ms 限速，减少重绘
           }));
         } else {
           Magnetometer.setUpdateInterval(40);
@@ -85,12 +89,12 @@ export function useDeviceHeading(active: boolean, offset = 0): DeviceHeading {
             accuracy = interference ? 1 : 3;
             // 磁场异常时降低磁力计权重，主要靠陀螺仪
             f.mag(p.heading, interference ? 0.15 : 1);
-            push(true);
+            push();
           }));
         }
       } catch (e) { if (!dead) setSt((s) => ({ ...s, error: (e as Error).message || '此设备无法读取罗盘' })); }
     })();
-    return () => { dead = true; subs.forEach((x) => x.remove()); };
+    return () => { dead = true; subs.forEach((x) => { try { x.remove(); } catch { /* 已失效 */ } }); subs.length = 0; };
   }, [active]);
   return st;
 }

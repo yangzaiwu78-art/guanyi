@@ -9,6 +9,7 @@ import { sensorLine, useLiveCompass } from '../heading';
 import { InsightCards } from '../insight';
 import { ArCompassModal } from '../arcompass';
 import { YinPhotoWallM, YinPhotosM, type MPhoto, type MVision } from '../yinphotos';
+import { FangweiTabs, MeasureBox, ShanshuiSummary, useMeasure } from '../fangwei';
 
 const MDEG = (m: string) => MOUNTAINS.indexOf(m) * 15;
 const MOPTS = [{ v: '', l: '未知 / 不填' }, ...MOUNTAINS.map((m) => ({ v: m, l: `${m}（${MDEG(m)}°）` }))];
@@ -54,14 +55,19 @@ export function YinzhaiScreen({ navigation }: any) {
       const formsBody = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== '').map(([k, v]) => [k, v === '1']));
       const photoSha = (vision?.sha || []).filter((_, i) => shaOn[i]).map((x) => { const p = x.photo ? vision!.list[x.photo - 1] : undefined; return { type: x.type, detail: x.detail, slot: p?.slot, deg: p?.deg }; });
       setRec(await api.post('/api/yinzhai', {
-        facingDeg: deg, waterExitDeg: exit ? MDEG(exit) : undefined, waterFromDeg: from ? MDEG(from) : undefined, year: Number(year) || undefined, deceasedBirthYear: deadYear ? Number(deadYear) : undefined, profileId: pid || undefined, forms: formsBody,
+        facingDeg, waterExitDeg: exit ? MDEG(exit) : undefined, waterFromDeg: from ? MDEG(from) : undefined, year: Number(year) || undefined, deceasedBirthYear: deadYear ? Number(deadYear) : undefined, profileId: pid || undefined, forms: formsBody,
         photos: photos.map((p) => ({ slot: p.slot, deg: p.deg, thumb: p.thumb, observations: p.observations, takenAt: p.takenAt })), photoSha,
       }));
     } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
   const r = rec?.result;
-  const fm = mountainOf(deg);
+  // 不用拍照也能看：山水水口、当年方位、地理五诀；在这里测到的水口、来水直接填进下面「水口与来水」
+  const ms = useMeasure(deg, setDeg, setExit, setFrom, () => setLive(false));
+  const facingDeg = ms.facingDeg;
+  const fm = mountainOf(facingDeg);
+  const yr = Number(year) >= 1901 && Number(year) <= 2099 ? Number(year) : new Date().getFullYear();
+  const AC = (itemKey: string, label: string, value?: string, basis?: string) => ({ kind: 'compass', refId: `deg:${facingDeg}`, itemKey, label, value, basis });
   return (
     <Screen title="阴宅风水" sub="坐向 · 水口 · 形峦 · 年家">
       <Card>
@@ -74,7 +80,14 @@ export function YinzhaiScreen({ navigation }: any) {
         </View>
         {live && <P small soft style={{ textAlign: 'center' }}>{sensorLine(hd, t)}</P>}
         {!!hint && <P small soft style={{ textAlign: 'center' }}>{hint}</P>}
-        <P small style={{ textAlign: 'center' }}>{t('坐')}{mountainOf(deg + 180).name}{t('向')}{fm.name}（{fm.yuan}{t('龙')}）{fm.kongwangWarning ? ` · ${t(fm.kongwangWarning)}` : ''}</P>
+        <P small style={{ textAlign: 'center' }}>{t('坐')}{mountainOf(facingDeg + 180).name}{t('向')}{fm.name}（{fm.yuan}{t('龙')}）{fm.kongwangWarning ? ` · ${t(fm.kongwangWarning)}` : ''}</P>
+        <MeasureBox m={ms} deg={deg} />
+      </Card>
+      <Card><ShanshuiSummary facingDeg={facingDeg} year={yr} exitM={exit} /></Card>
+      <Card>
+        <H>{t('山水水口 · 当年方位 · 地理五诀')}</H>
+        <P small soft>{t('不用拍照，转好罗盘就能看。在这里测到或选好的水口、来水，会一起填进下面「水口与来水」；当年方位按「安葬或修坟年份」。')}</P>
+        <FangweiTabs facingDeg={facingDeg} year={yr} A={AC} exitM={exit} fromM={from} onMeasure={ms.start} measuring={!!ms.measure} />
       </Card>
       <Card>
         <H>{t('实景照片（可选）')}</H>
@@ -136,6 +149,10 @@ export function YinzhaiScreen({ navigation }: any) {
             )}
             {r.ring && <P small soft>{t('红框为向，蓝框为水口。来水宜自长生、冠带、临官、帝旺方，去水宜出衰、病、死、墓、绝方。')}</P>}
             <Pressable onPress={() => navigation.navigate('Almanac')}><Text style={{ color: c.blue, marginTop: 6 }}>{t('选安葬吉日')} →</Text></Pressable>
+          </Card>
+          <Card>
+            <H>{t('山水水口 · 当年方位 · 地理五诀')}</H>
+            <FangweiTabs facingDeg={r.facingDeg} year={r.year} A={(k: string, label: string, value?: string, basis?: string) => ({ kind: 'yinzhai', refId: rec.id, itemKey: k, label, value, basis })} exitM={r.waterExit || ''} fromM={r.waterFrom || ''} />
           </Card>
           {r.photos?.length > 0 && <Card><H>{t('实景照片')}</H><YinPhotoWallM photos={r.photos} /></Card>}
           <InsightCards insight={rec.insight} mk={(k, label, value, basis) => ({ kind: 'yinzhai', refId: rec.id, itemKey: k, label, value, basis })} />

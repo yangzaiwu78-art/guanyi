@@ -237,5 +237,6 @@ export function yinzhai(inp: YinzhaiInput) {
   const formsChecked = YIN_FORMS.filter((f) => inp.forms?.[f.key] !== undefined).length;
   steps.push({ step: '形峦五诀', result: formsChecked ? `已核对 ${formsChecked} 项` : '未填写', basis: '龙要真、穴要的、砂要秀、水要抱、向要吉' });
 
-  return { kind: 'yin' as const, facingDeg: inp.facingDeg, facing, sitting, year, ju, waterExit: exit ? exit.name : undefined, ring, flyingStars: fs, steps, findings, mountains: MOUNTAINS };
+  return { kind: 'yin' as const, facingDeg: inp.facingDeg, facing, sitting, year, ju, waterExit: exit ? exit.name : undefined,
+    waterFrom: inp.waterFromDeg !== undefined && Number.isFinite(inp.waterFromDeg) ? mountainOf(inp.waterFromDeg).name : undefined, ring, flyingStars: fs, steps, findings, mountains: MOUNTAINS };
 }

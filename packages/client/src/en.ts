@@ -17,7 +17,12 @@ export const EN: Record<string, string> = {
   '《地理五诀》：龙要真、穴要的、砂要秀、水要抱、向要吉。图上方为向、下方为坐，标签旁是当前坐向下对应的山。点图中各部分看说明。':
     'The Five Keys of Geography: a true dragon, an exact site, fine ridges, embracing water and an auspicious facing. The facing is at the top, the sitting at the bottom, and each label shows the mountain for the current facing. Tap a part to read about it.',
   '当前坐向在四局中的位置，见「山水水口」。': 'For where the current facing sits in the four frames, see Landform & water.',
-  '水口（墓库）': 'Water exit (tomb)', 地理五诀示意图: 'Five keys diagram',
+  '水口（墓库）': 'Water exit (tomb)',
+  '山水水口 · 当年方位 · 地理五诀': 'Landform & water · This year · Five keys',
+  '不用拍照，转好罗盘就能看。在这里测到或选好的水口、来水，会一起填进下面「3. 水口与来水」；当年方位按第 5 步的安葬或修坟年份。': 'No photo needed: set the compass and read it here. A water exit or incoming water you measure or pick here also fills in step 3 below; this year uses the burial or repair year from step 5.',
+  '不用拍照，转好罗盘就能看。在这里测到或选好的水口、来水，会一起填进下面「水口与来水」；当年方位按「安葬或修坟年份」。': 'No photo needed: set the compass and read it here. A water exit or incoming water you measure here also fills in the section below; this year uses the burial or repair year.',
+  '年份在第 5 步「安葬或修坟年份」里改。': 'Change the year in step 5.', '可在页面顶部改「流年」看别的年份。': 'Change the year at the top of the page to see another year.',
+  '上方为南。格内为当年飞到该方的紫白星；标签为太岁、岁破、三煞等。': 'South is at the top. Each cell shows this year\'s flying star; tags mark Tai Sui, Year Breaker, Three Killings and so on. ', 地理五诀示意图: 'Five keys diagram',
   觅龙: 'Finding the dragon', 点穴: 'Locating the site', 察砂: 'Reading the ridges', 观水: 'Observing water', 立向: 'Setting the facing',
   龙要真: 'The dragon must be true', 穴要的: 'The site must be exact', 砂要秀: 'The ridges must be fine', 水要抱: 'The water must embrace', 向要吉: 'The facing must be auspicious',
   // 导航与通用

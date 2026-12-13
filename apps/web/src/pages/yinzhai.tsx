@@ -5,6 +5,7 @@ import { Luopan } from '../luopan';
 import { Ask, ErrorText, Page, ProfilePicker, Reading, Spinner, api, go, useApp, useLoad, useRoute, useTx } from '../lib';
 import { InsightView } from '../insight';
 import { YinPhotoWall, YinPhotos, type YinPhoto, type YinVision } from './yinphotos';
+import { FangweiTabs, MeasureBanner, ShanshuiSummary, useMeasure } from '../fangwei';
 
 const MDEG = (m: string) => MOUNTAINS.indexOf(m) * 15;
 const GROUPS = ['龙', '穴', '砂', '水', '向'] as const;
@@ -49,6 +50,10 @@ function YinzhaiNew() {
   const [shaOn, setShaOn] = useState<boolean[]>([]);
   const [hint, setHint] = useState('');
   const fm = mountainOf(deg);
+  const yr = Number(year) >= 1901 && Number(year) <= 2099 ? Number(year) : new Date().getFullYear();
+  const ms = useMeasure(deg, setDeg, setExit, setFrom);
+  const facingDeg = ms.facingDeg;
+  const AC = (itemKey: string, label: string, value?: string, basis?: string) => ({ kind: 'compass', refId: `deg:${facingDeg}`, itemKey, label, value, basis });
   const onDeg = (slot: string, d: number) => {
     const m = MOUNTAINS[Math.round(d / 15) % 24];
     if (slot === 'front' && !degTouched) { setDeg(d); setHint(t('已用「前方」照片的方位作为向首，可在上方罗盘复核。')); }
@@ -67,7 +72,7 @@ function YinzhaiNew() {
     try {
       const photoSha = (vision?.sha || []).filter((_, i) => shaOn[i]).map((x) => { const p = x.photo ? vision!.list[x.photo - 1] : undefined; return { type: x.type, detail: x.detail, slot: p?.slot, deg: p?.deg }; });
       const body = {
-        facingDeg: deg, waterExitDeg: exit ? MDEG(exit) : undefined, waterFromDeg: from ? MDEG(from) : undefined, year: Number(year) || undefined, deceasedBirthYear: deadYear ? Number(deadYear) : undefined, profileId: pid || undefined,
+        facingDeg, waterExitDeg: exit ? MDEG(exit) : undefined, waterFromDeg: from ? MDEG(from) : undefined, year: Number(year) || undefined, deceasedBirthYear: deadYear ? Number(deadYear) : undefined, profileId: pid || undefined,
         forms: Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)), name, notes,
         photos: photos.map((p) => ({ slot: p.slot, deg: p.deg, thumb: p.thumb, observations: p.observations, takenAt: p.takenAt })), photoSha,
       };
@@ -83,7 +88,14 @@ function YinzhaiNew() {
         <p className="small muted">{t('站在墓碑前，背对墓碑、面朝前方测量「向」。罗盘读数即向首度数。')}</p>
         <Luopan deg={deg} onChange={(d) => { setDeg(d); setDegTouched(true); }} />
         {hint && <p className="small muted">{hint}</p>}
-        <p className="small">{t('当前')}：{t('坐')}{mountainOf(deg + 180).name}{t('向')}{fm.name}（{fm.yuan}{t('龙')}）{fm.kongwangWarning && <span className="error"> · {t(fm.kongwangWarning)}</span>}</p>
+        <p className="small">{t('当前')}：{t('坐')}{mountainOf(facingDeg + 180).name}{t('向')}{mountainOf(facingDeg).name}（{mountainOf(facingDeg).yuan}{t('龙')}）{!ms.measure && fm.kongwangWarning && <span className="error"> · {t(fm.kongwangWarning)}</span>}</p>
+        <MeasureBanner m={ms} deg={deg} />
+        <ShanshuiSummary facingDeg={facingDeg} year={yr} exitM={exit} />
+      </section>
+      <section className="panel">
+        <h3 style={{ marginTop: 0 }}>{t('山水水口 · 当年方位 · 地理五诀')}</h3>
+        <p className="small muted">{t('不用拍照，转好罗盘就能看。在这里测到或选好的水口、来水，会一起填进下面「3. 水口与来水」；当年方位按第 5 步的安葬或修坟年份。')}</p>
+        <FangweiTabs facingDeg={facingDeg} year={yr} A={AC} exitM={exit} fromM={from} setExitM={setExit} setFromM={setFrom} onMeasure={(w) => { ms.start(w); window.scrollTo({ top: 0, behavior: 'smooth' }); }} measuring={!!ms.measure} yearHint="年份在第 5 步「安葬或修坟年份」里改。" />
       </section>
       <section className="panel">
         <h3 style={{ marginTop: 0 }}>{t('2. 实景照片（可选）')}</h3>
@@ -186,6 +198,10 @@ function YinzhaiResult({ id }: { id: string }) {
             <div key={p} className="fs-cell"><div className="muted">{t(c.direction)}</div><div><b>{c.shan}</b> <span className="muted">{c.yun}</span> <b className="xiang">{c.xiang}</b></div>{c.annual && <div className="muted">{t('年')}{c.annual}</div>}</div>
           ); })}
         </div>
+      </section>
+      <section className="panel">
+        <h3 style={{ marginTop: 0 }}>{t('山水水口 · 当年方位 · 地理五诀')}</h3>
+        <FangweiTabs facingDeg={r.facingDeg} year={r.year} A={A} exitM={r.waterExit || ''} fromM={r.waterFrom || ''} yearHint="" />
       </section>
       <YinPhotoWall photos={r.photos} />
       <InsightView insight={data.insight} mk={(k, label, value, basis) => A(k, label, value, basis)} />

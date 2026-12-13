@@ -38,6 +38,15 @@ export function ArCompassModal({ visible, onClose, onUse, onCapture, slot, facin
   const [perm, requestPerm] = useCameraPermissions();
   const cam = useRef<any>(null);
   const [ready, setReady] = useState(false);
+  // 摄像头只在弹窗完全打开后挂载、关闭前先卸载：反复开关时避免相机会话还没释放就又建一个（iOS 上会闪退）
+  const [camOn, setCamOn] = useState(false);
+  const closing = useRef(false);
+  const close = (after?: () => void) => {
+    if (closing.current) return;
+    closing.current = true;
+    setCamOn(false); setReady(false);
+    setTimeout(() => { after?.(); onClose(); }, 120);
+  };
   const [offset, setOffset] = useState(0);
   const [locked, setLocked] = useState<number | null>(null);
   const [manual, setManual] = useState(initial);
@@ -54,7 +63,10 @@ export function ArCompassModal({ visible, onClose, onUse, onCapture, slot, facin
   const loaded = useRef(false);
   useEffect(() => { AsyncStorage.getItem('arcOffset').then((v) => { setOffset(Number(v) || 0); loaded.current = true; }).catch(() => { loaded.current = true; }); }, []);
   useEffect(() => { if (loaded.current) AsyncStorage.setItem('arcOffset', String(offset)).catch(() => undefined); }, [offset]);
-  useEffect(() => { if (!visible) { setShot(null); setLocked(null); setReady(false); setMsg(''); } }, [visible]);
+  useEffect(() => {
+    if (!visible) { setShot(null); setLocked(null); setReady(false); setMsg(''); setCamOn(false); }
+    else closing.current = false;
+  }, [visible]);
 
   const live = h.heading !== null;
   const deg = wrap360(locked ?? (live ? h.heading! : manual));
@@ -81,16 +93,18 @@ export function ArCompassModal({ visible, onClose, onUse, onCapture, slot, facin
   if (slot && slotOff > 45) status.push(t('当前方向与「{s}」相差 {d}°，请确认对准的方位', { s: t(slot.label), d: Math.round(slotOff) }));
 
   const capture = async () => {
-    if (!cam.current || busy) return;
+    if (!cam.current || busy || !camOn || closing.current) return;
     setBusy(true); setMsg('');
     try {
       const d = deg, m = r0.facing.name, role = rel?.role;
-      const pic = await cam.current.takePictureAsync({ quality: 0.85 });
+      const pic = await cam.current.takePictureAsync({ quality: 0.7 });
       const big = await ImageManipulator.manipulateAsync(pic.uri, [{ resize: { width: 1200 } }], { compress: 0.82, format: ImageManipulator.SaveFormat.JPEG, base64: true });
-      const small = await ImageManipulator.manipulateAsync(pic.uri, [{ resize: { width: 480 } }], { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG, base64: true });
+      // 缩略图从已缩小的图再缩，不再解码整张原图，省内存
+      const small = await ImageManipulator.manipulateAsync(big.uri, [{ resize: { width: 480 } }], { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG, base64: true });
+      if (closing.current) return;
       setShot({ uri: big.uri, dataUrl: `data:image/jpeg;base64,${big.base64}`, thumb: `data:image/jpeg;base64,${small.base64}`, deg: d, mountain: m, role, takenAt: Date.now() });
-    } catch (e) { setMsg((e as Error).message || t('拍照失败')); }
-    setBusy(false);
+    } catch (e) { if (!closing.current) setMsg((e as Error).message || t('拍照失败')); }
+    finally { setBusy(false); }
   };
   const step = (s: number) => { if (locked !== null) setLocked(wrap360(locked + s)); else setManual(wrap360(manual + s)); };
   const btn = (title: string, onPress: () => void, on = false, primary = false) => (
@@ -101,9 +115,9 @@ export function ArCompassModal({ visible, onClose, onUse, onCapture, slot, facin
   );
   const size = Math.min(W * 0.86, 360);
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent presentationStyle="fullScreen">
+    <Modal visible={visible} animationType="slide" onRequestClose={() => close()} onShow={() => { closing.current = false; setCamOn(true); }} statusBarTranslucent presentationStyle="fullScreen">
       <View style={{ flex: 1, backgroundColor: '#0b0f13' }}>
-        {perm?.granted ? <CameraView ref={cam} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} facing="back" onCameraReady={() => setReady(true)} />
+        {perm?.granted ? (camOn && !shot ? <CameraView ref={cam} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} facing="back" onCameraReady={() => setReady(true)} /> : null)
           : <Text style={{ color: '#ddd', textAlign: 'center', marginTop: '45%', paddingHorizontal: 24 }}>{t('无法打开摄像头：请在系统设置里允许本应用使用相机。')}</Text>}
         <View style={{ position: 'absolute', top: ins.top, left: 0, right: 0 }} pointerEvents="none">
           <Tape deg={deg} names={names} arcs={arcs} marks={marks.map((m) => ({ ...m, label: tr(m.label) }))} />
@@ -210,8 +224,8 @@ export function ArCompassModal({ visible, onClose, onUse, onCapture, slot, facin
               style={{ width: 68, height: 68, borderRadius: 34, borderWidth: 4, borderColor: '#fff', padding: 4, marginHorizontal: 6, opacity: ready && !busy ? 1 : 0.4 }}>
               <View style={{ flex: 1, borderRadius: 30, backgroundColor: '#fff' }} />
             </Pressable>
-            {onUse ? btn(useLabel, () => { onUse(deg); onClose(); }, false, true) : <View style={{ flex: 1 }} />}
-            {btn('关闭', onClose)}
+            {onUse ? btn(useLabel, () => { const d = deg; close(() => onUse(d)); }, false, true) : <View style={{ flex: 1 }} />}
+            {btn('关闭', () => close())}
           </View>
         </View>
 
@@ -225,9 +239,9 @@ export function ArCompassModal({ visible, onClose, onUse, onCapture, slot, facin
               </View>
             </View>
             <View style={{ flexDirection: 'row', marginTop: 12 }}>
-              {btn('重拍', () => setShot(null))}
+              {btn('重拍', () => { setReady(false); setShot(null); })}
               {btn('分享或保存', async () => { if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(shot.uri, { mimeType: 'image/jpeg', dialogTitle: t('保存图片') }); })}
-              {onCapture ? btn('使用这张', () => { onCapture(shot); onClose(); }, false, true) : null}
+              {onCapture ? btn('使用这张', () => { const s = shot; close(() => onCapture(s)); }, false, true) : null}
             </View>
           </View>
         )}

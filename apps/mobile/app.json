@@ -2,14 +2,14 @@
   "expo": {
     "name": "观易",
     "slug": "guanyi",
-    "version": "0.1.8",
+    "version": "0.1.9",
     "orientation": "portrait",
     "scheme": "guanyi",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "com.example.guanyi",
-      "buildNumber": "9",
+      "buildNumber": "10",
       "supportsTablet": true,
       "infoPlist": {
         "NSCameraUsageDescription": "用于实景罗盘，以及拍摄手相、面相、户型、住宅或墓地照片进行识别，照片仅在你确认后上传。",
@@ -24,7 +24,7 @@
     },
     "android": {
       "package": "com.example.guanyi",
-      "versionCode": 9,
+      "versionCode": 10,
       "permissions": [
         "CAMERA",
         "ACCESS_COARSE_LOCATION"
