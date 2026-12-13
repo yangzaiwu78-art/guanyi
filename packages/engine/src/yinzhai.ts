@@ -59,6 +59,45 @@ export function stageRing(ju: '水' | '火' | '金' | '木') {
   return ring;
 }
 
+/** 四大水口（三合四局）：水出墓库定局 */
+export const SIDA_SHUIKOU: { ju: '水' | '火' | '金' | '木'; exit: string; mountains: [string, string]; changsheng: string }[] = [
+  { ju: '水', exit: '乙辰', mountains: ['乙', '辰'], changsheng: '坤申' },
+  { ju: '火', exit: '辛戌', mountains: ['辛', '戌'], changsheng: '艮寅' },
+  { ju: '金', exit: '癸丑', mountains: ['癸', '丑'], changsheng: '巽巳' },
+  { ju: '木', exit: '丁未', mountains: ['丁', '未'], changsheng: '乾亥' },
+];
+const GOOD_FACING = ['长生', '帝旺', '墓', '养', '临官', '冠带'];
+const MOUNTAIN_PALACE: Record<string, string> = { 壬: '坎', 子: '坎', 癸: '坎', 丑: '艮', 艮: '艮', 寅: '艮', 甲: '震', 卯: '震', 乙: '震', 辰: '巽', 巽: '巽', 巳: '巽', 丙: '离', 午: '离', 丁: '离', 未: '坤', 坤: '坤', 申: '坤', 庚: '兑', 酉: '兑', 辛: '兑', 戌: '乾', 乾: '乾', 亥: '乾' };
+const PALACE_DIR_ZH: Record<string, string> = { 坎: '北', 艮: '东北', 震: '东', 巽: '东南', 离: '南', 坤: '西南', 兑: '西', 乾: '西北' };
+
+/**
+ * 坐向的山水方位（不需要照片）：坐山、向首、青龙、白虎各在哪一山；
+ * 按三合四大水口，列出此向在四局中各落十二长生哪一位、宜出哪个水口、宜从哪几山来水。
+ */
+export function shanshui(facingDeg: number) {
+  const facing = mountainOf(facingDeg), sitting = mountainOf(facingDeg + 180);
+  const at = (d: number) => { const m = mountainOf(d); return { name: m.name, palace: m.palace, direction: PALACE_DIR_ZH[m.palace], deg: m.center }; };
+  const positions = [
+    { key: 'xiang', label: '向首 · 明堂', ...at(facingDeg), note: '前方宜开阔平正，有案山、朝山相应，明堂能聚水' },
+    { key: 'zuo', label: '坐山 · 来龙', ...at(facingDeg + 180), note: '后方宜有来龙、靠山，忌空旷、凹陷或有水冲背' },
+    { key: 'qinglong', label: '青龙（左）', ...at(facingDeg - 90), note: '面朝向首时的左手边，宜有护砂环抱，略高于右边' },
+    { key: 'baihu', label: '白虎（右）', ...at(facingDeg + 90), note: '面朝向首时的右手边，宜低顺驯伏，忌昂头高压' },
+  ];
+  const pair = SHUANGSHAN.find((p) => p.includes(facing.name))!;
+  const options = SIDA_SHUIKOU.map((s) => {
+    const ring = stageRing(s.ju);
+    const stage = ring[facing.name];
+    const good = GOOD_FACING.includes(stage);
+    const comeFrom = Object.keys(ring).filter((m) => ['长生', '冠带', '临官', '帝旺'].includes(ring[m]));
+    return { ...s, stage, good, comeFrom, exitDirection: PALACE_DIR_ZH[MOUNTAIN_PALACE[s.mountains[1]]] };
+  });
+  return {
+    facing, sitting, positions, facingElement: SHUANG_ELEMENT[facing.name], shuangshan: pair.join(''), options,
+    suggested: options.filter((o) => o.good).map((o) => o.exit),
+    basis: '三合水法：水出辰戌丑未四库定局，向宜立在生、旺、墓、养、官、带位，来水宜自生、旺、官、带方，去水宜出衰、病、死、墓、绝方',
+  };
+}
+
 /** 形峦核对项（五诀：龙、穴、砂、水、向） */
 export const YIN_FORMS: { key: string; group: '龙' | '穴' | '砂' | '水' | '向'; label: string; good: string; bad: string; ref: string }[] = [
   { key: 'longBack', group: '龙', label: '穴后有来龙（山脊起伏连绵）', good: '来龙有起伏顿跌，生气有源', bad: '后无来龙或龙脉断折，气无所承', ref: '来龙' },

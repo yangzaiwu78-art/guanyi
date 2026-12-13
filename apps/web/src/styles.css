@@ -540,3 +540,19 @@ tr.sel td { background: color-mix(in srgb, var(--tenghuang) 12%, transparent); }
 .zw-sec p { margin: .3rem 0; line-height: 1.75; }
 .zw-sec-定调 p { font-weight: 600; }
 .zw-sec-出处 p, .zw-sec-提醒 p { font-size: .875rem; }
+
+/* 罗盘页：山水方位摘要、当年方位、地理五诀图 */
+.cs-shanshui th { width: 7.5em; font-weight: 500; color: var(--dai-soft); }
+.cs-shanshui .chip { margin: 0 .25rem .25rem 0; }
+li.good, th.good { color: var(--tenghuang); } li.bad, th.bad { color: var(--zhusha); }
+.wujue-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.wujue-svg { width: 100%; max-width: 440px; background: var(--xuan); border: 1px solid var(--line); border-radius: 4px; }
+@media (max-width: 760px) { .wujue-wrap { grid-template-columns: 1fr; } }
+.compass-layout > div { min-width: 0; }
+.compass-layout .seg[role=tablist] { flex-wrap: wrap; }
+.cs-shanshui { table-layout: fixed; width: 100%; }
+.cs-shanshui .chip { white-space: normal; display: inline-block; }
+.cs-hit { overflow-wrap: anywhere; } .cs-hit.bad { color: var(--zhusha); } .cs-hit.good { color: var(--tenghuang); }
+.lp-strip { overflow: hidden; }
+.lp-zoom { overflow: hidden; }
+.cs-shanshui td, .cs-shanshui th { white-space: normal; }

@@ -1,5 +1,25 @@
 // 英文界面文案（键为简体中文原文）。命理术语保留中文，界面说明翻译为英文。
 export const EN: Record<string, string> = {
+  // 罗盘：当年方位、山水水口、地理五诀
+  当年方位: 'This year', 山水水口: 'Landform & water', 地理五诀: 'Five keys', 四大水口: 'Four water exits', 四大水局: 'Four water frames',
+  太岁: 'Tai Sui', 岁破: 'Year Breaker', 三煞: 'Three Killings', 五黄: 'Five Yellow', 二黑: 'Two Black', 又逢: 'also',
+  '向首 · 明堂': 'Facing · Bright Hall', '坐山 · 来龙': 'Sitting · Incoming dragon', '青龙（左）': 'Green Dragon (left)', '白虎（右）': 'White Tiger (right)',
+  宜出: 'Best exit', '（四大水口皆不合此向）': '(none of the four exits suits this facing)', 向属: 'Facing element', 此向在: 'Facing at', 宜来水: 'Water should come from',
+  合: 'fits', 不合: 'does not fit', 水出: 'Water exits at', 长生: 'Birth', 记下: 'Record', 未填: 'Not set', 查看: 'View',
+  测水口: 'Measure water exit', 测来水: 'Measure incoming water', 用罗盘测水口: 'Measure water exit with compass', 用罗盘测来水: 'Measure incoming water with compass',
+  '转动罗盘（或拿手机转身），让红线对准水流': 'Turn the dial (or turn with your phone) so the red line points where the water ',
+  '流出、最后看不见的方向': 'flows out of sight', '流进来的方向': 'comes in',
+  '，再点「记下」。坐向已记住，记下后自动还原。': ', then tap Record. Your facing is saved and restored afterwards.',
+  实地水口与来水: 'On-site water exit and incoming water', 此坐向当年: 'This facing this year',
+  '不用拍照：按当前坐向直接列出四周各是哪一山，以及三合水法里此向宜出哪个水口。有实地水口、来水时，用下面的「用罗盘测」记下来，会按十二长生判断。':
+    'No photo needed: from the current facing, this lists the mountain on each side and which water exit suits it in the San He method. If you know the real water exit or incoming water, record it with the compass below to judge it by the twelve life stages.',
+  '上方为南。格内为当年飞到该方的紫白星；标签为太岁、岁破、三煞等。可在页面顶部改「流年」看别的年份。': 'South is at the top. Each cell shows this year\'s flying star; tags mark Tai Sui, Year Breaker, Three Killings and so on. Change the year at the top of the page to see another year.',
+  '《地理五诀》：龙要真、穴要的、砂要秀、水要抱、向要吉。图上方为向、下方为坐，标签旁是当前坐向下对应的山。点图中各部分看说明。':
+    'The Five Keys of Geography: a true dragon, an exact site, fine ridges, embracing water and an auspicious facing. The facing is at the top, the sitting at the bottom, and each label shows the mountain for the current facing. Tap a part to read about it.',
+  '当前坐向在四局中的位置，见「山水水口」。': 'For where the current facing sits in the four frames, see Landform & water.',
+  '水口（墓库）': 'Water exit (tomb)', 地理五诀示意图: 'Five keys diagram',
+  觅龙: 'Finding the dragon', 点穴: 'Locating the site', 察砂: 'Reading the ridges', 观水: 'Observing water', 立向: 'Setting the facing',
+  龙要真: 'The dragon must be true', 穴要的: 'The site must be exact', 砂要秀: 'The ridges must be fine', 水要抱: 'The water must embrace', 向要吉: 'The facing must be auspicious',
   // 导航与通用
   今日: 'Today', 命理: 'Destiny', 八字命盘: 'BaZi chart', 八字合婚: 'Compatibility', 起名改名: 'Naming', 占卜: 'Divination', '六爻 · 梅花': 'Liu Yao · Plum Blossom',
   堪舆与相学: 'Feng shui & physiognomy', 风水看图: 'Feng shui', 手相面相: 'Palm & face', 工具: 'Tools', 黄历择日: 'Almanac', 命主档案: 'Profiles', 我的记录: 'My records',

@@ -242,6 +242,30 @@ test('紫微斗数：紫微定位表、主星完整、命身宫、四化、大�
   assert.throws(() => computeZiwei({ year: 1990, month: 1, day: 1, gender: 'male', hourUnknown: true }), /时辰/);
 });
 
+test('当年吉凶方位与坐向山水方位', async () => {
+  const { annualFangwei, shanshui, DILI_WUJUE } = await import('../src/index');
+  const a = annualFangwei(2026, 0); // 2026 丙午年：一白入中，五黄到离（南），二黑到乾；三煞在北（亥子丑），岁破在子
+  assert.equal(a.ganzhi, '丙午');
+  assert.equal(a.center, 1);
+  assert.equal(a.palaces.find((p) => p.palace === '离')!.star, 5);
+  assert.equal(a.palaces.find((p) => p.palace === '乾')!.star, 2);
+  assert.equal(a.suipo, '子');
+  assert.deepEqual([a.sansha.dir, a.sansha.jie, a.sansha.zai, a.sansha.sui], ['北', '亥', '子', '丑']);
+  // 向子（0°）坐午：坐太岁、坐五黄
+  assert.ok(a.hits.some((h) => h.text.includes('坐太岁')));
+  assert.ok(a.hits.some((h) => h.text.includes('五黄到坐方')));
+  // 坐子向午（180°）：坐犯岁破与三煞
+  const b = annualFangwei(2026, 180);
+  assert.ok(b.hits.some((h) => h.text.includes('岁破')) && b.hits.some((h) => h.text.includes('三煞')));
+  // 午向：火局（水出辛戌）长生在寅，午为帝旺 → 宜出辛戌；水局中午为胎
+  const s = shanshui(180);
+  assert.equal(s.options.find((o) => o.ju === '火')!.stage, '帝旺');
+  assert.equal(s.options.find((o) => o.ju === '水')!.stage, '胎');
+  assert.ok(s.suggested.includes('辛戌'));
+  assert.equal(s.positions.find((p) => p.key === 'qinglong')!.name, '卯'); // 向南时左手为东
+  assert.equal(DILI_WUJUE.length, 5);
+});
+
 test('罗盘完整盘：八煞、双山五行、黄泉、穿山七十二龙', async () => {
   const { luopanRings, luopanReading, chuanShan72 } = await import('../src/index');
   const full = luopanRings(true);

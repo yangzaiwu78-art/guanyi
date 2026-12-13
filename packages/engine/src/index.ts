@@ -21,6 +21,7 @@ export * from './brandname';
 export * from './i18n';
 export * from './numbers';
 export * from './yinzhai';
+export * from './fangwei';
 
 export const ENGINE_VERSION = '0.1.0';
 export * from './qimen';
