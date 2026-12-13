@@ -614,12 +614,6 @@ export function ZiweiScreen() {
     return (
       <View onLayout={(e) => { const { width, height } = e.nativeEvent.layout; setBox((b) => ({ ...b, w: width - 2, h: height - 2 })); }}
         style={{ backgroundColor: c.line, borderWidth: 1, borderColor: c.line, marginBottom: 10, position: 'relative' }}>
-        {box.w > 0 && box.bot > 0 && (
-          <Svg width={box.w} height={box.h} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, zIndex: 2 }}>
-            <SvgPolygon points={`${a.join(',')} ${w.join(',')} ${g.join(',')}`} fill="none" stroke={c.blue} strokeWidth={1.5} strokeOpacity={0.75} />
-            <SvgLine x1={a[0]} y1={a[1]} x2={d[0]} y2={d[1]} stroke={c.blue} strokeWidth={1.5} strokeOpacity={0.75} strokeDasharray="5 4" />
-          </Svg>
-        )}
         {row('巳午未申')}
         <View style={{ flexDirection: 'row' }} onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setBox((b) => ({ ...b, top: y - 1, bot: y - 1 + height })); }}>
           <View style={{ flex: 1 }}>{cell('辰')}{cell('卯')}</View>
@@ -636,6 +630,15 @@ export function ZiweiScreen() {
           <View style={{ flex: 1 }}>{cell('酉')}{cell('戌')}</View>
         </View>
         {row('寅丑子亥')}
+        {/* 连线层放最后、外包一层不接收触摸的 View：iOS 上 Svg 自身的 pointerEvents 不可靠，会挡住宫位点击 */}
+        {box.w > 0 && box.bot > 0 && (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: box.w, height: box.h }}>
+            <Svg width={box.w} height={box.h}>
+              <SvgPolygon points={`${a.join(',')} ${w.join(',')} ${g.join(',')}`} fill="none" stroke={c.blue} strokeWidth={1.5} strokeOpacity={0.75} />
+              <SvgLine x1={a[0]} y1={a[1]} x2={d[0]} y2={d[1]} stroke={c.blue} strokeWidth={1.5} strokeOpacity={0.75} strokeDasharray="5 4" />
+            </Svg>
+          </View>
+        )}
       </View>
     );
   })();
@@ -647,11 +650,7 @@ export function ZiweiScreen() {
       <Err msg={error} />
       {z && <>
         {board}
-        <P small soft>{t('红色边框为命宫，蓝色底为当年流年命宫。点击任一宫位查看释义，浅色底为该宫的三方四正。「限」为大限四化，「流」为流年四化。')}</P>
-        <Card>
-          {z.daxianSihua && <P small>{t('大限四化')}：{z.daxianSihua.map((s: any) => s.star + s.hua).join('、')}</P>}
-          {z.liunianSihua && <P small>{year}{t('年流年四化')}：{z.liunianSihua.map((s: any) => s.star + s.hua).join('、')} · {t('小限')} {z.xiaoxianBranch}</P>}
-        </Card>
+        <P small soft style={{ marginBottom: 8 }}>{t('红色边框为命宫，蓝色底为当年流年命宫。点击任一宫位查看释义，浅色底为该宫的三方四正。「限」为大限四化，「流」为流年四化。')}</P>
         {[selPalace].filter(Boolean).map((p: any) => (
           <Card key={p.branch} style={p.name === '命宫' ? { borderColor: c.red } : undefined}>
             <View style={[styles.row, { justifyContent: 'space-between' }]}>
@@ -669,6 +668,10 @@ export function ZiweiScreen() {
             <P small soft>{t('三方四正')}：{p.sanfang.map((b: number) => t(z.palaces[b].name)).join(' · ')}</P>
           </Card>
         ))}
+        <Card>
+          {z.daxianSihua && <P small>{t('大限四化')}：{z.daxianSihua.map((s: any) => s.star + s.hua).join('、')}</P>}
+          {z.liunianSihua && <P small>{year}{t('年流年四化')}：{z.liunianSihua.map((s: any) => s.star + s.hua).join('、')} · {t('小限')} {z.xiaoxianBranch}</P>}
+        </Card>
         <Card>
           <H>{t('格局')}</H>
           {!z.patterns.length && <P small soft>{t('未见所收古格，以各宫星曜与四化为主。')}</P>}
