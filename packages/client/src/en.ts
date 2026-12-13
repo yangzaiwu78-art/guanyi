@@ -400,6 +400,12 @@ export const EN: Record<string, string> = {
   年流月: ' months',月干支: 'Month pillar', 流月命宫: 'Monthly life palace', 化禄入: 'Lu enters', 化忌入: 'Ji enters', '化禄所入之宫当月较有机会，化忌所入之宫宜多留意。闰月参看本月。': 'The palace Lu enters holds opportunity that month; take care with the palace Ji enters. For a leap month, use the same month.',
   杂曜: 'Minor stars', 十二神: 'Twelve spirits', 宫干飞化: 'Flying transformations', 自化: 'Self-transformation',
   版本: 'Version',
+  // 罗盘完整盘
+  盘面层: 'Dial layers', 标准盘: 'Standard', 完整盘: 'Full', 八煞: 'Eight Sha', 黄泉: 'Yellow Springs', 坐山: 'Sitting', 穿山七十二龙: '72 Dragons',
+  '八煞（坐山忌方）': 'Eight Sha (avoid for sitting)', '双山五行（三合）': 'Paired-mountain elements (San He)', '黄泉（向上忌水）': 'Yellow Springs (avoid water for facing)',
+  '方来龙、来水、开门': ' — avoid incoming dragon, water and doors there', '方来水、去水': ' — avoid incoming or outgoing water there', 地支向不论四路黄泉: 'Branch facings have no four-road Yellow Springs',
+  '空位（不宜）': 'empty slot (avoid)', '丙庚珠宝，传统取用': 'Bing/Geng “jewel” line, traditionally used', 非丙庚旬: 'not a Bing/Geng line', 完整盘由内向外: 'Full dial, inside out',
+  '。红字为八煞、黄泉与七十二龙中的丙庚珠宝线。': '. Red marks Eight Sha, Yellow Springs and the Bing/Geng jewel lines among the 72 Dragons.', 十二宫: 'Twelve palaces', 大限: 'Decade',
   // 紫微十三维解读
   十三维解读: '13-topic reading', 所看宫位: 'Palace read', '断语为传统命理的文本演绎，仅供参考，不构成预测或医疗、投资建议。': 'These readings are traditional interpretive texts for reference only, not predictions or medical or investment advice.', 命格总览: 'Overview', 感情婚姻: 'Love & marriage', 兄弟合伙: 'Siblings & partners', 迁移外出: 'Travel & moves', 人际: 'Relationships', 总览: 'Overview', 一句话定调: 'In one line', 核心论断: 'Core reading', 双星同宫: 'Paired stars', 命盘依据: 'Chart basis', 四化: 'Transformations', 辅星煞星: 'Auxiliary & malefic stars', 针对本盘: 'For this chart', 风险提醒: 'Cautions', 经典出处: 'Classical sources',
   // 第二轮新增

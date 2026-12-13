@@ -249,12 +249,14 @@ export function Choice<V extends string>({ label, value, options, onChange }: { 
 export const Loading = () => { const { c } = useApp(); return <ActivityIndicator color={c.blue} style={{ margin: 16 }} />; };
 export const Err = ({ msg }: { msg?: string }) => { const { c } = useApp(); return msg ? <Text style={{ color: c.red, marginVertical: 6 }}>{msg}</Text> : null; };
 
-export function Ask({ anchor }: { anchor: Anchor }) {
+/** small：放进紫微方盘宫格这类窄格子里用的小号按钮 */
+export function Ask({ anchor, small, style }: { anchor: Anchor; small?: boolean; style?: StyleProp<ViewStyle> }) {
   const { c, ask, t } = useApp();
+  const s = small ? 18 : 24;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={t('追问：{x}', { x: anchor.label })} onPress={() => ask(anchor)} hitSlop={8}
-      style={{ borderWidth: 1, borderColor: c.line, width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 2, marginLeft: 6 }}>
-      <Text style={{ fontFamily: SERIF, fontSize: 12, color: c.blue }}>问</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('追问：{x}', { x: anchor.label })} onPress={() => ask(anchor)} hitSlop={small ? 6 : 8}
+      style={[{ borderWidth: 1, borderColor: c.line, width: s, height: s, alignItems: 'center', justifyContent: 'center', borderRadius: 2, marginLeft: small ? 0 : 6, backgroundColor: small ? c.paper : undefined }, style]}>
+      <Text style={{ fontFamily: SERIF, fontSize: small ? 10 : 12, color: c.blue }}>问</Text>
     </Pressable>
   );
 }

@@ -224,6 +224,7 @@ table.plain th { font-weight: 600; color: var(--dai-soft); font-size: .8125rem; 
 .lp-dial:active { cursor: grabbing; }
 .lp-mode { position: absolute; top: 0; left: 0; }
 .lp-mode button { min-height: 30px; font-size: .8125rem; padding: .2rem .6rem; }
+.lp-mode.lp-layers { top: auto; left: auto; right: 0; bottom: 0; z-index: 2; }
 .lp-text { font-family: var(--serif); font-size: 1.6rem; font-weight: 700; margin: 0; color: var(--dai); }
 .lp-deg { font-family: var(--serif); font-size: 2.4rem; color: var(--zhusha); margin: 0 0 .25rem; line-height: 1.1; }
 .lp-warn { color: var(--zhusha); font-weight: 600; }

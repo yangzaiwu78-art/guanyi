@@ -11,6 +11,9 @@ const EL_VAR: Record<string, string> = { 木: 'var(--mu)', 火: 'var(--huo)', �
 const rad = (a: number) => ((a - 90) * Math.PI) / 180;
 const pt = (a: number, r: number) => [Math.cos(rad(a)) * r, Math.sin(rad(a)) * r];
 const norm = (a: number) => ((a % 360) + 360) % 360;
+/** 盘外一圈的东南西北（及四隅）：0° 为北，顺时针 */
+const M = 44; // 盘外留白，放方位字
+const DIRS: Record<string, string[]> = { zh: ['北', '东北', '东', '东南', '南', '西南', '西', '西北'], 'zh-Hant': ['北', '東北', '東', '東南', '南', '西南', '西', '西北'], en: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] };
 function wedge(a0: number, a1: number, r0: number, r1: number) {
   const [x0, y0] = pt(a0, r1), [x1, y1] = pt(a1, r1), [x2, y2] = pt(a1, r0), [x3, y3] = pt(a0, r0);
   const large = norm(a1 - a0) > 180 ? 1 : 0;
@@ -20,7 +23,9 @@ function wedge(a0: number, a1: number, r0: number, r1: number) {
 const Ring = React.memo(RingImpl, (a, b) => a.ring === b.ring && JSON.stringify(a.hi) === JSON.stringify(b.hi));
 function RingImpl({ ring, hi }: { ring: LuopanRing; hi?: { center: number; half: number; color: string }[] }) {
   const r0 = ring.inner * R, r1 = ring.outer * R, rm = (r0 + r1) / 2;
-  const fs = ring.key === 'jieqi' ? 11 : ring.key === 'yuan' ? 10 : ring.key === 'dir' ? 12 : ring.key === 'di' ? 19 : ring.key === 'xiantian' ? 20 : ring.key === 'houtian' ? 15 : 14;
+  const base = ring.key === 'jieqi' ? 11 : ring.key === 'yuan' ? 10 : ring.key === 'dir' ? 12 : ring.key === 'di' ? 19 : ring.key === 'xiantian' ? 20 : ring.key === 'houtian' ? 15
+    : ring.key === 'long72' ? 9 : ring.key === 'huangquan' ? 11 : ring.key === 'shuangshan' || ring.key === 'basha' ? 12 : 14;
+  const fs = Math.min(base, (r1 - r0) * 0.72); // 完整盘各层较窄，字号随层宽收小
   return (
     <g>
       <title>{ring.name}</title>
@@ -29,7 +34,7 @@ function RingImpl({ ring, hi }: { ring: LuopanRing; hi?: { center: number; half:
       {ring.divisions.map((a) => { const [x0, y0] = pt(a, r0), [x1, y1] = pt(a, r1); return <line key={a} x1={x0} y1={y0} x2={x1} y2={y1} stroke="var(--line)" strokeWidth={0.8} />; })}
       {ring.key !== 'deg' && ring.labels.map((l, i) => {
         const [x, y] = pt(l.angle, rm);
-        const color = l.element ? EL_VAR[l.element] : 'var(--dai)';
+        const color = l.element ? EL_VAR[l.element] : ring.key === 'basha' || ring.key === 'huangquan' ? 'var(--zhusha)' : ring.key === 'long72' ? (l.strong ? 'var(--zhusha)' : 'var(--dai-soft)') : 'var(--dai)';
         return (
           <g key={i} transform={`translate(${x} ${y}) rotate(${l.angle})`}>
             {ring.key === 'jieqi' ? (
@@ -55,12 +60,13 @@ function RingImpl({ ring, hi }: { ring: LuopanRing; hi?: { center: number; half:
 const DegreeRing = React.memo(DegreeRingImpl);
 function DegreeRingImpl({ ring }: { ring: LuopanRing }) {
   const r0 = ring.inner * R, r1 = ring.outer * R;
+  const k = Math.min(1, (r1 - r0) / 35); // 完整盘度数层较窄，刻度相应缩短
   return (
     <g>
       <title>{ring.name}</title>
       <circle r={r1} fill="none" stroke="var(--dai-soft)" strokeWidth={1.2} />
       {Array.from({ length: 360 }, (_, a) => {
-        const len = a % 10 === 0 ? 12 : a % 5 === 0 ? 8 : 4;
+        const len = (a % 10 === 0 ? 12 : a % 5 === 0 ? 8 : 4) * k;
         const [x0, y0] = pt(a, r0), [x1, y1] = pt(a, r0 + len);
         return <line key={a} x1={x0} y1={y0} x2={x1} y2={y1} stroke={a % 90 === 0 ? 'var(--zhusha)' : 'var(--dai-soft)'} strokeWidth={a % 10 === 0 ? 1 : 0.6} />;
       })}
@@ -113,7 +119,9 @@ function ZoomStrip({ deg }: { deg: number }) {
 export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) => void }) {
   const { t, lang } = useApp();
   // 繁体模式：盘面文字与读数转为繁体（数值不变）
-  const rings = useMemo(() => (lang === 'zh-Hant' ? deepTraditional(luopanRings()) : luopanRings()), [lang]);
+  const [full, setFull] = useState(() => localStorage.getItem('luopanFull') === '1');
+  useEffect(() => { localStorage.setItem('luopanFull', full ? '1' : '0'); }, [full]);
+  const rings = useMemo(() => (lang === 'zh-Hant' ? deepTraditional(luopanRings(full)) : luopanRings(full)), [lang, full]);
   const [rotate, setRotate] = useState(() => localStorage.getItem('luopanRotate') === '1');
   const [live, setLive] = useState(false);
   const [big, setBig] = useState(false);
@@ -189,7 +197,7 @@ export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) =
       {ar && <ArCompass initial={deg} onUse={(d) => set(d)} onClose={() => setAr(false)} />}
       <div className={`lp-dial-wrap ${big ? 'big' : ''}`}>
         <div className="lp-scroll" ref={scrollRef}>
-        <svg ref={svgRef} viewBox={`${-R - 14} ${-R - 14} ${2 * R + 28} ${2 * R + 28}`} className="lp-dial" role="slider" tabIndex={0}
+        <svg ref={svgRef} viewBox={`${-R - M} ${-R - M} ${2 * R + 2 * M} ${2 * R + 2 * M}`} className="lp-dial" role="slider" tabIndex={0}
           aria-label={t('罗盘：朝向 {d} 度', { d: deg })} aria-valuemin={0} aria-valuemax={360} aria-valuenow={deg} aria-valuetext={`${r.text} ${deg}°`}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onKeyDown={onKey}>
           <circle r={R + 12} fill="var(--xuan)" stroke="var(--tu)" strokeWidth={3} />
@@ -204,6 +212,11 @@ export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) =
             <polygon points={`0,${-0.15 * R + 9} 5,0 0,${0.15 * R - 9} -5,0`} fill="var(--dai-soft)" />
             <polygon points={`0,${-0.15 * R + 9} 5,0 -5,0`} fill="var(--zhusha)" />
             <circle r={3.5} fill="var(--xuan)" stroke="var(--dai)" />
+            {(DIRS[lang] || DIRS.zh).map((txt, i) => {
+              const main = i % 2 === 0;
+              const [x, y] = pt(i * 45, R + 29);
+              return <text key={i} transform={`translate(${x} ${y}) rotate(${-dialRot})`} dy={main ? 8 : 5} textAnchor="middle" fontSize={main ? 24 : 14} fontWeight={main ? 700 : 400} fontFamily="var(--serif)" fill={i === 0 ? 'var(--zhusha)' : main ? 'var(--dai)' : 'var(--dai-soft)'} pointerEvents="none">{txt}</text>;
+            })}
           </g>
           {/* 天心十道：红线为向，墨线为坐 */}
           <g pointerEvents="none">
@@ -219,6 +232,10 @@ export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) =
         <div className="lp-mode seg" role="group">
           <button type="button" aria-pressed={!rotate} onClick={() => setRotate(false)}>{t('北在上')}</button>
           <button type="button" aria-pressed={rotate} onClick={() => setRotate(true)}>{t('向在上')}</button>
+        </div>
+        <div className="lp-mode lp-layers seg" role="group" aria-label={t('盘面层')}>
+          <button type="button" aria-pressed={!full} onClick={() => setFull(false)}>{t('标准盘')}</button>
+          <button type="button" aria-pressed={full} onClick={() => setFull(true)}>{t('完整盘')}</button>
         </div>
         <button type="button" className="lp-zoom-btn" onClick={() => setBig(!big)} aria-pressed={big}>{big ? t('缩小盘面') : t('放大盘面')}</button>
         <button type="button" className="lp-ar-btn" onClick={openAr}>{t('实景罗盘')}</button>
@@ -236,6 +253,9 @@ export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) =
             <tr><th>{t('向')}</th><td>{t(r.facing.direction)} · {r.facing.palace}{t('宫')} · {r.facing.yuan}{t('龙')} · {r.facing.yang ? t('阳') : t('阴')} · <span style={{ color: EL_VAR[r.facing.element] }}>{r.facing.element}</span></td></tr>
             <tr><th>{t('坐')}</th><td>{t(r.sitting.direction)} · {r.sitting.palace}{t('宫')} · {r.sitting.yuan}{t('龙')} · {r.sitting.yang ? t('阳') : t('阴')} · <span style={{ color: EL_VAR[r.sitting.element] }}>{r.sitting.element}</span></td></tr>
             <tr><th>{t('宅卦')}</th><td>{r.houseGua} · {t('向首节气')} {r.jieqi}</td></tr>
+            <tr><th>{t('八煞')}</th><td>{t('坐')}{r.sitting.palace}{t('宫')}，{t('忌')}<b className="lp-warn">{r.basha}</b>{t('方来龙、来水、开门')}</td></tr>
+            <tr><th>{t('黄泉')}</th><td>{r.huangquan ? <>{r.facing.name}{t('向')}，{t('忌')}<b className="lp-warn">{r.huangquan}</b>{t('方来水、去水')}</> : <span className="muted">{t('地支向不论四路黄泉')}</span>}</td></tr>
+            <tr><th>{t('穿山七十二龙')}</th><td>{t('坐山')} {r.long72.empty ? <span className="lp-warn">{t('空位（不宜）')}</span> : <>{r.long72.text}{r.long72.zhubao ? <span className="muted">（{t('丙庚珠宝，传统取用')}）</span> : <span className="muted">（{t('非丙庚旬')}）</span>}</>}</td></tr>
           </tbody>
         </table>
         <label className="field" style={{ marginTop: '.5rem' }}>{t('朝向（度，0 为正北）')}
@@ -253,6 +273,7 @@ export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) =
 
       <div className="lp-zoom">
         <ZoomStrip deg={deg} />
+        {full && <p className="small muted">{t('完整盘由内向外')}：{rings.map((x) => t(x.name)).join(' · ')}{t('。红字为八煞、黄泉与七十二龙中的丙庚珠宝线。')}</p>}
         <p className="small muted">{t('放大刻度：红线为当前朝向；山界两侧 1.5° 内为空亡（红色为出卦大空亡），4.5° 以外为兼向。拖动罗盘、方向键（Shift 键 0.1°）或按钮均可微调。')}</p>
       </div>
       <details className="small lp-legend">

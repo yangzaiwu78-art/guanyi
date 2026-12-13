@@ -18,6 +18,7 @@ import { sensorLine, useLiveCompass } from '../heading';
 import { LANG_LABEL, TIMEZONE_OPTIONS, findPlace, searchPlaces, type Lang, type Place } from '@yijing/client';
 import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad, MODE, localBackend, Icon } from '../core';
 import { InsightCards } from '../insight';
+import { printZiwei } from '../ziwei-print';
 import { ReminderCard } from '../reminders';
 
 export function ToolsScreen({ navigation }: any) {
@@ -548,7 +549,7 @@ function LocalDataCard() {
 }
 
 export function ZiweiScreen() {
-  const { c, t, profiles } = useApp();
+  const { c, t, profiles, ask } = useApp();
   const [pid, setPid] = useState('');
   useEffect(() => { if (!pid && profiles.length) setPid((profiles.find((p) => p.relation === '本人') || profiles[0]).id); }, [profiles, pid]);
   const year = new Date().getFullYear();
@@ -577,12 +578,12 @@ export function ZiweiScreen() {
           onPress={() => { setSel(p.branch); const tp = z.texts?.topics.find((x: any) => x.palace === p.name); if (tp) setTopic(tp.key); }}
           style={{ flex: 1, minHeight: 112, padding: 3, backgroundColor: isSel ? c.line : p.liunianYear ? c.blue + '2a' : inSf ? c.bg : c.paper, borderWidth: p.name === '命宫' ? 2 : isSel ? 1.5 : 0, borderColor: p.name === '命宫' ? c.red : c.blue, margin: 0.5 }}>
           <View style={{ flex: 1 }}>
-            {main.length ? main.map((s: any) => (
+            <View style={{ paddingRight: 18 }}>{main.length ? main.map((s: any) => (
               <Text key={s.name} style={{ fontFamily: SERIF, fontSize: 13, fontWeight: '700', color: c.ink }}>
                 {s.name}{!!s.brightness && <Text style={{ fontSize: 8, fontWeight: '400', color: c.gold }}>{t(s.brightness)}</Text>}
                 {!!s.hua && <Hua h={s.hua} />}{!!s.dxHua && <Hua h={s.dxHua} pre="限" />}{!!s.lnHua && <Hua h={s.lnHua} pre="流" />}
               </Text>
-            )) : <Text style={{ fontSize: 11, color: c.soft }}>{t('空宫')}</Text>}
+            )) : <Text style={{ fontSize: 11, color: c.soft }}>{t('空宫')}</Text>}</View>
             <Text style={{ fontSize: 10, lineHeight: 13, marginTop: 2 }}>
               {other.map((s: any) => (
                 <Text key={s.name} style={{ color: s.type === '煞星' ? c.red : s.type === '吉星' ? c.ink : c.soft }}>
@@ -599,6 +600,7 @@ export function ZiweiScreen() {
             <Text style={{ fontSize: 9, color: c.soft }}>{p.daxian.from}–{p.daxian.to}</Text>
             <Text style={{ fontSize: 9, color: p.liunianYear ? c.blue : c.soft, fontWeight: p.liunianYear ? '700' : '400' }}>{p.ganzhi}</Text>
           </View>
+          <Ask small style={{ position: 'absolute', top: 3, right: 3 }} anchor={{ kind: 'ziwei', refId: pid, itemKey: `palace:${p.name}`, label: `${p.name}（${p.ganzhi}）`, value: p.stars.map((s: any) => s.name + (s.hua || '')).join('、') || '空宫', basis: `大限${p.daxian.from}–${p.daxian.to}岁${p.isShen ? '，身宫所在' : ''}${p.liunianYear ? `，${p.liunianYear}年流年命宫` : ''}`, year }} />
         </Pressable>
       );
     };
@@ -624,6 +626,7 @@ export function ZiweiScreen() {
             <Text style={{ fontSize: 11, color: c.ink, textAlign: 'center', marginTop: 2 }}>{t('命宫')} {z.mingBranch} · {t('身宫')} {t(z.shenPalaceName)}</Text>
             <Text style={{ fontSize: 11, color: c.ink, textAlign: 'center' }}>{t('命主')} {z.mingZhu} · {t('身主')} {z.shenZhu}</Text>
             <Text style={{ fontSize: 11, color: c.ink, textAlign: 'center', marginTop: 2 }}>{t('生年四化')}：{z.sihua.map((s: any) => `${s.star}${s.hua.slice(1)}`).join(' ')}</Text>
+            <Ask small style={{ marginVertical: 3 }} anchor={{ kind: 'ziwei', refId: pid, itemKey: 'sihua', label: '生年四化', value: z.sihua.map((s: any) => s.star + s.hua).join('、'), year }} />
             <Text style={{ fontSize: 10, color: c.soft, textAlign: 'center', marginTop: 2 }}>{t('当前大限')}：{z.currentDaxian || '—'}</Text>
             <Text style={{ fontSize: 10, color: c.soft, textAlign: 'center' }}>{year}{t('年流年命宫在')} {z.liunianBranch} · {t('小限在')} {z.xiaoxianBranch}</Text>
           </View>
@@ -650,6 +653,10 @@ export function ZiweiScreen() {
       <Err msg={error} />
       {z && <>
         {board}
+        <View style={{ marginBottom: 8 }}>
+          <Btn primary title="就这张命盘自由提问" onPress={() => ask({ kind: 'ziwei', refId: pid, itemKey: 'free', label: '整张紫微盘', value: `${z.juName}，命宫${z.mingBranch}，${z.currentDaxian || ''}`, basis: z.mingSummary, year })} />
+          <Btn title="打印 / 存为 PDF" onPress={() => printZiwei(z, year, t, sel ?? undefined).catch((e) => Alert.alert(t('打印 / 存为 PDF'), (e as Error).message))} />
+        </View>
         <P small soft style={{ marginBottom: 8 }}>{t('红色边框为命宫，蓝色底为当年流年命宫。点击任一宫位查看释义，浅色底为该宫的三方四正。「限」为大限四化，「流」为流年四化。')}</P>
         {[selPalace].filter(Boolean).map((p: any) => (
           <Card key={p.branch} style={p.name === '命宫' ? { borderColor: c.red } : undefined}>

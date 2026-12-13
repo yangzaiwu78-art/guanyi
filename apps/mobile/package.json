@@ -1,6 +1,6 @@
 {
   "name": "@yijing/mobile",
-  "version": "0.1.3",
+  "version": "0.1.7",
   "private": true,
   "main": "index.js",
   "scripts": {
@@ -33,7 +33,8 @@
     "expo-asset": "~11.0.5",
     "expo-document-picker": "~13.0.3",
     "expo-file-system": "~18.0.12",
-    "expo-sharing": "~13.0.1"
+    "expo-sharing": "~13.0.1",
+    "expo-print": "~14.0.3"
   },
   "devDependencies": {
     "@babel/core": "^7.25.0",

@@ -242,6 +242,28 @@ test('紫微斗数：紫微定位表、主星完整、命身宫、四化、大�
   assert.throws(() => computeZiwei({ year: 1990, month: 1, day: 1, gender: 'male', hourUnknown: true }), /时辰/);
 });
 
+test('罗盘完整盘：八煞、双山五行、黄泉、穿山七十二龙', async () => {
+  const { luopanRings, luopanReading, chuanShan72 } = await import('../src/index');
+  const full = luopanRings(true);
+  assert.equal(full.length, 13);
+  for (let i = 1; i < full.length; i++) assert.equal(full[i].inner, full[i - 1].outer); // 各层首尾相接
+  assert.equal(full[0].inner, 0.15); assert.equal(full.at(-1)!.outer, 1);
+  assert.equal(luopanRings().length, 9); // 标准盘不变
+  const l72 = chuanShan72();
+  assert.equal(l72.length, 72);
+  assert.equal(l72.filter((x) => !x.empty).length, 60); // 六十甲子各一次
+  assert.equal(new Set(l72.filter((x) => !x.empty).map((x) => x.text)).size, 60);
+  assert.deepEqual(l72.slice(0, 6).map((x) => x.text), ['壬', '甲子', '丙子', '戊子', '庚子', '壬子']); // 甲子起于壬山
+  assert.deepEqual(l72.slice(6, 12).map((x) => x.text), ['癸', '乙丑', '丁丑', '己丑', '辛丑', '癸丑']);
+  const ss = full.find((r) => r.key === 'shuangshan')!;
+  assert.equal(ss.labels.find((l) => l.sub === '壬子')!.text, '水'); assert.equal(ss.labels.find((l) => l.sub === '艮寅')!.text, '火'); assert.equal(ss.labels.find((l) => l.sub === '乾亥')!.text, '木');
+  const a = luopanReading(180); // 子山午向
+  assert.equal(a.basha, '辰'); assert.equal(a.huangquan, ''); assert.equal(a.long72.text, '庚子'); assert.equal(a.long72.zhubao, true);
+  assert.equal(luopanReading(0).basha, '亥'); // 坐午（离宫）忌亥
+  assert.equal(luopanReading(165).huangquan, '巽'); // 丙向忌巽
+  assert.equal(luopanReading(225).huangquan, '庚丁'); // 坤向忌庚丁
+});
+
 test('罗盘：盘面各层与读数（兼向、空亡、中针缝针、节气）', async () => {
   const { luopanRings, luopanReading } = await import('../src/index');
   const rings = luopanRings();
