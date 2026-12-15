@@ -1,7 +1,7 @@
 {
   "name": "yijing-app",
-  "private": true,
-  "version": "0.1.0",
+  "version": "0.1.9",
+  "license": "AGPL-3.0-only",
   "description": "易经命理 App：排盘引擎 + 后端 API + 网页端 + 管理后台 + 移动端（Expo）",
   "workspaces": [
     "packages/*",
