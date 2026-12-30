@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Ask, ErrorText, Page, Spinner, api, useApp, useLoad, useRoute, go } from '../lib';
+import { PlainDict } from '../plain';
 import { Hexagram } from './divine';
 
 export function XuetangPage() {
@@ -11,8 +12,12 @@ export function XuetangPage() {
   const [q, setQ] = useState('');
   const list = useMemo(() => (hx.data || []).filter((h: any) => !q || h.name.includes(q) || h.fullName.includes(q) || String(h.number) === q), [hx.data, q]);
   const cur = (hx.data || []).find((h: any) => h.number === num);
+  const dict = path.split('/')[2] === 'plain';
+  const tabs = <div className="row" style={{ marginBottom: '1rem' }}><button className={dict ? '' : 'primary'} onClick={() => go('/xuetang')}>{t('六十四卦')}</button><button className={dict ? 'primary' : ''} onClick={() => go('/xuetang/plain')}>{t('大白话词典')}</button></div>;
+  if (dict) return <Page title="学堂" sub="大白话词典">{tabs}<PlainDict /></Page>;
   return (
     <Page title="学堂" sub="六十四卦 · 八卦">
+      {!cur && tabs}
       <p className="lead">{t('按文王卦序浏览六十四卦：卦辞、上下卦、八宫世应。点「问」可以请 AI 讲解卦义与现代理解。')}</p>
       {(hx.loading || tg.loading) && <Spinner />}
       <ErrorText msg={hx.error || tg.error} />

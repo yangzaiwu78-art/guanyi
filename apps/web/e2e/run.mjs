@@ -199,6 +199,18 @@ await step('紫微斗数', async () => {
   await shot(page, '13-ziwei');
 });
 
+await step('大白话：提问面板先给解释，词典可搜索', async () => {
+  await page.goto(BASE + '/#/bazi');
+  await page.waitForSelector('.chart .ask');
+  await page.click('.chart .ask >> nth=0');
+  await page.waitForSelector('.drawer .plain-card:has-text("年柱") >> text=该怎么做');
+  await page.keyboard.press('Escape');
+  await page.goto(BASE + '/#/xuetang/plain');
+  await page.fill('.page-body input', '黄泉');
+  await page.click('.plain-chips button >> text=/^黄泉$/');
+  await page.waitForSelector('.plain-card >> text=好坏怎么看');
+});
+
 await step('专题报告与分享图', async () => {
   await page.goto(BASE + '/#/bazi');
   await page.waitForSelector('.chart');

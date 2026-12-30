@@ -7,7 +7,6 @@ import * as Location from 'expo-location';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { ArCompassModal, type MShot } from '../arcompass';
-import { YinPhotoWallM } from '../yinphotos';
 import { CharPeekM, NameReportM } from '../namereport';
 import * as DocumentPicker from 'expo-document-picker';
 import Constants from 'expo-constants';
@@ -16,16 +15,16 @@ import { MOUNTAINS, SHICHEN_OPTIONS } from '@yijing/engine';
 import { LuopanView } from '../luopan';
 import { sensorLine, useLiveCompass } from '../heading';
 import { LANG_LABEL, TIMEZONE_OPTIONS, findPlace, searchPlaces, type Lang, type Place } from '@yijing/client';
-import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad, MODE, localBackend, Icon } from '../core';
+import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, PdfBar, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad, MODE, localBackend, Icon } from '../core';
 import { InsightCards } from '../insight';
-import { printZiwei } from '../ziwei-print';
+import { FengshuiBody, HehunBody, NamingBody, RecordBody, XiangBody } from '../results';
 import { ReminderCard } from '../reminders';
 
 export function ToolsScreen({ navigation }: any) {
   const items: [string, string, string, string][] = [
     ['Ziwei', '紫微斗数', '十二宫、主星、四化与大限', 'ziwei'], ['Hehun', '合婚 · 配对', '两人的五行与夫妻宫', 'hehun'], ['Naming', '起名改名', '按喜用神与五格起名', 'naming'],
     ['Haoma', '号码吉凶', '手机号、车牌号，按八字选号', 'haoma'], ['Compass', '风水罗盘', '二十四山、八宅、玄空飞星', 'luopan'], ['Fengshui', '阳宅风水', '住宅、办公、店铺：户型与方位', 'yangzhai'],
-    ['Yinzhai', '阴宅风水', '墓地：坐向、水口、形峦与年家吉凶', 'yinzhai'], ['Shishi', '奇门 · 六壬', '择方位、择时', 'shishi'], ['Xiang', '手相面相', '拍照识别后逐项确认', 'xiang'], ['Xuetang', '易学学堂', '六十四卦与八卦', 'xuetang'],
+    ['Yinzhai', '阴宅风水', '墓地：坐向、水口、形峦与年家吉凶', 'yinzhai'], ['Shishi', '奇门 · 六壬', '择方位、择时', 'shishi'], ['Xiang', '手相面相', '拍照识别后逐项确认', 'xiang'], ['Xuetang', '易学学堂', '六十四卦、八卦、大白话词典', 'xuetang'],
     ['Books', '典籍书房', '古籍原文，可搜索、可问 AI', 'books'], ['Profiles', '命主档案', '命主信息', 'profiles'], ['Records', '我的记录', '卦例、报告与批注', 'records'],
   ];
   const { c, t } = useApp();
@@ -148,7 +147,6 @@ export function HehunScreen() {
   const [rec, setRec] = useState<any>(null);
   const [err, setErr] = useState('');
   const run = async () => { setErr(''); try { setRec(await api.post('/api/hehun', { profileA: a, profileB: b, mode: mode === 'auto' ? undefined : mode })); } catch (e) { setErr((e as Error).message); } };
-  const r = rec?.result;
   return (
     <Screen title="合婚" sub="合婚 · 配对">
       <Seg value={mode} options={[['auto', '自动'], ['couple', '伴侣配对'], ['partner', '合作配对']]} onChange={setMode} />
@@ -156,23 +154,7 @@ export function HehunScreen() {
       <ProfileSelect label="另一方" value={b} onChange={setB} filter={(p) => p.id !== a} />
       <Btn primary title="开始配对" onPress={run} disabled={!a || !b} />
       <Err msg={err} />
-      {r && <>
-        <Card>
-          <View style={styles.row}><Text style={{ fontFamily: SERIF, fontSize: 28 }}>{r.total}</Text><P soft> / 100 · {r.level}</P><Ask anchor={{ kind: 'hehun', refId: rec.id, itemKey: 'total', label: '合婚总评', value: `${r.total}分，${r.level}` }} /></View>
-          {r.items.map((i: any) => <View key={i.key} style={[styles.row, { marginTop: 6 }]}><P small style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{i.title} {i.score}/{i.max}　</Text>{i.detail}{i.basis ? <Text style={{ color: c.soft }}>{`\n${t('依据')}：${i.basis}`}</Text> : null}</P><Ask anchor={{ kind: 'hehun', refId: rec.id, itemKey: i.key, label: i.title, value: i.detail, basis: i.basis }} /></View>)}
-          {r.advice.map((x: string) => <P key={x} small soft>· {x}</P>)}
-        </Card>
-        {r.years && (r.years.good.length > 0 || r.years.avoid.length > 0) && (
-          <Card>
-            <H>{r.mode === 'partner' ? t('宜启动合作的年份') : t('宜成婚的年份')}</H>
-            {r.years.good.map((y: any) => <P key={y.year} small><Text style={{ color: c.gold, fontWeight: '700' }}>{y.year} {y.ganzhi} {t('宜')}　</Text>{y.reasons.filter((x: string) => !/冲/.test(x)).join('；')}</P>)}
-            {r.years.avoid.map((y: any) => <P key={y.year} small><Text style={{ color: c.red, fontWeight: '700' }}>{y.year} {y.ganzhi} {t('避')}　</Text>{y.reasons.filter((x: string) => /冲/.test(x)).join('；')}</P>)}
-            <P small soft>{t('以流年红鸾天喜星动、合夫妻宫、配偶星透出为宜，冲夫妻宫、冲太岁为忌。确定年份后，可到黄历「择日」按两人八字挑选具体日子。')}</P>
-          </Card>
-        )}
-        <InsightCards insight={rec.insight} mk={(itemKey, label, value, basis) => ({ kind: 'hehun', refId: rec.id, itemKey, label, value, basis })} title="相处吉凶" />
-        <Reading kind="hehun" refId={rec.id} label="合婚报告" />
-      </>}
+      {rec && <HehunBody rec={rec} />}
     </Screen>
   );
 }
@@ -222,7 +204,7 @@ export function NamingScreen() {
         <P small soft>{t('姓与名分开填：复姓（欧阳、司马等）或两家合姓都填在「姓」里。只填姓栏时会自动拆分。')}</P>
       </Card>
       <Err msg={err} />
-      {evr && <NameReportM r={evr} refId="" />}
+      {evr && <><PdfBar report={{ kind: 'evaluate', result: evr }} /><NameReportM r={evr} refId="" /></>}
     </Screen>
   );
   const rename = mode === 'rename';
@@ -244,27 +226,7 @@ export function NamingScreen() {
         <Btn primary title={busy ? '生成中…' : rename ? '测评现名并推荐新名' : '生成名字'} onPress={run} disabled={busy || !surname || !pid || (rename && !current)} />
       </Card>
       <Err msg={err} />
-      {rec && <>
-        <P small soft>{rec.result.yongshen.summary}</P>
-        {rec.result.current && <><H>{t('现名测评')}</H><NameReportM r={rec.result.current} refId={rec.id} /></>}
-        {rec.result.combos?.length > 0 && <P small soft>{t('此姓的吉祥笔画组合')}：{rec.result.combos.map((x: any) => x.strokes.join('+')).join('、')}</P>}
-        {rec.result.names.map((n: any) => (
-          <Card key={n.name}>
-            <View style={[styles.row, { justifyContent: 'space-between' }]}>
-              <Text style={{ fontFamily: SERIF, fontSize: 24, fontWeight: '700', color: c.ink }}>{n.name}</Text>
-              <View style={styles.row}>
-                <P>{n.score}{n.report?.grade ? ` ${n.report.grade}` : ''}</P>
-                {rec.result.current && <Text style={{ color: n.score > rec.result.current.score ? c.gold : c.soft, marginLeft: 6 }}>{n.score > rec.result.current.score ? '+' : ''}{n.score - rec.result.current.score}</Text>}
-                <Ask anchor={{ kind: 'naming', refId: rec.id, itemKey: `name:${n.name}`, label: n.name, value: `${n.score}分`, basis: n.reasons.join('；') }} />
-              </View>
-            </View>
-            <P small soft>{n.chars.map((ch: any) => `${ch.char}（${ch.mark || `${ch.pinyin}${ch.tone}`}·${ch.element}·${ch.strokes}${t('画')}）${ch.meaning || ''}`).join('\n')}</P>
-            <P small>{t('人格')}{n.wuge.ren}{n.wuge.info ? `·${n.wuge.info.ren.title}` : ''}{n.wuge.luck.ren} · {t('总格')}{n.wuge.zong}{n.wuge.luck.zong} · {t('三才')}{n.wuge.sancai.luck}</P>
-            {n.report?.notes?.yinlv?.filter((x: any) => x.tone === 'bad').map((x: any, i: number) => <P key={i} small style={{ color: c.red }}>{x.text}</P>)}
-          </Card>
-        ))}
-        <Reading kind="naming" refId={rec.id} label="名字点评" />
-      </>}
+      {rec && <NamingBody rec={rec} />}
     </Screen>
   );
 }
@@ -318,7 +280,6 @@ export function FengshuiScreen() {
     setBusy(false);
   };
   const run = async () => { setErr(''); try { setLive(false); setRec(await api.post('/api/fengshui', { facingDeg: deg, profileId: pid || undefined, rooms, shaQi, observations: obs, year: new Date().getFullYear() })); } catch (e) { setErr((e as Error).message); } };
-  const r = rec?.result;
   return (
     <Screen title="阳宅风水" sub="住宅 · 办公 · 店铺">
       <Card>
@@ -346,23 +307,7 @@ export function FengshuiScreen() {
       <ProfileSelect label="宅主（算命卦）" value={pid} onChange={setPid} />
       <Btn primary title="开始分析" onPress={run} />
       <Err msg={err} />
-      {r && <>
-        <Card>
-          <H>{r.bazhai.houseGua} · {r.flyingStars.periodName} · {r.flyingStars.pattern}</H>
-          {r.flyingStars.patterns?.map((p: any) => <P key={p.name} small style={{ color: p.tone === 'good' ? c.gold : c.red }}>{p.name}：{p.text}</P>)}
-          {r.bazhai.match && <P small>{r.bazhai.match}</P>}
-          {r.bazhai.directions.map((d: any) => <View key={d.palace} style={styles.row}><P small style={{ flex: 1, color: d.luck.includes('吉') ? c.gold : c.ink }}>{t(d.direction)} {d.star}（{d.luck}）{d.personalStar ? ` / ${d.personalStar}` : ''}</P><Ask anchor={{ kind: 'fengshui', refId: rec.id, itemKey: `bazhai:${d.palace}`, label: `${d.direction}${d.star}`, value: d.desc }} /></View>)}
-          {r.flyingStars.annualAlerts?.length > 0 && <View style={{ marginVertical: 6 }}><Text style={{ fontWeight: '700', color: c.red }}>{t('今年需留意')}</Text>{r.flyingStars.annualAlerts.map((x: string) => <P key={x} small>· {x}</P>)}</View>}
-          {r.flyingStars.chart.map((p: any) => (
-            <View key={p.palace} style={{ marginTop: 6 }}>
-              <P small><Text style={{ fontWeight: '700', color: p.advice?.level === '注意' ? c.red : c.ink }}>{t(p.direction)}{p.advice ? ` · ${t(p.advice.level)}` : ''}</Text>　{t('运星')}{p.yun} {t('山星')}{p.shan} {t('向星')}{p.xiang}{p.annual ? ` ${t('年星')}${p.annual}` : ''}</P>
-              {p.advice?.tips.map((x: string) => <P key={x} small soft>· {x}</P>)}
-            </View>
-          ))}
-        </Card>
-        <InsightCards insight={rec.insight} mk={(itemKey, label, value, basis) => ({ kind: 'fengshui', refId: rec.id, itemKey, label, value, basis })} />
-        <Reading kind="fengshui" refId={rec.id} label="风水分析与布局建议" />
-      </>}
+      {rec && <FengshuiBody rec={rec} />}
     </Screen>
   );
 }
@@ -407,11 +352,7 @@ export function XiangScreen() {
       {defs.map((d) => <Choice key={d.key} label={d.label} value={features[d.key] || ''} options={[{ v: '', l: t('不确定 / 跳过') }, ...d.options.map((o: any) => ({ v: o.value, l: o.label }))]} onChange={(v) => setFeatures({ ...features, [d.key]: v })} />)}
       <Btn primary title="生成解读" onPress={run} disabled={!Object.values(features).some(Boolean)} />
       <Err msg={err} />
-      {rec && <>
-        <Card>{rec.result.items.map((i: any) => <View key={i.key} style={[styles.row, { marginBottom: 6 }]}><P small style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{i.label}（{i.value}）</Text>{i.reading}</P><Ask anchor={{ kind: 'xiangxue', refId: rec.id, itemKey: i.key, label: `${i.label}：${i.value}`, value: i.reading }} /></View>)}<P small soft>{rec.result.disclaimer}</P></Card>
-        <InsightCards insight={rec.insight} mk={(itemKey, label, value, basis) => ({ kind: 'xiangxue', refId: rec.id, itemKey, label, value, basis })} title="优势与需留意" />
-        <Reading kind="xiangxue" refId={rec.id} label={kind === 'palm' ? '手相解读' : '面相解读'} />
-      </>}
+      {rec && <XiangBody rec={rec} />}
     </Screen>
   );
 }
@@ -437,7 +378,7 @@ export function RecordsScreen({ navigation }: any) {
 }
 
 /** 记录详情（通用）：吉凶一览、推演过程、规避方案与 AI 解读 */
-export function RecordScreen({ route }: any) {
+export function RecordScreen({ route, navigation }: any) {
   const { t } = useApp();
   const id = route.params.id;
   const { data, error, loading } = useLoad(() => api.get(`/api/records/${id}`), [id]);
@@ -446,9 +387,7 @@ export function RecordScreen({ route }: any) {
   return (
     <Screen title={KIND_LABEL[data.kind] || '记录'} sub={data.title}>
       {!!data.input?.question && <P soft>{t('所问')}：{data.input.question}</P>}
-      {data.kind === 'yinzhai' && data.result?.photos?.length > 0 && <Card><H>{t('实景照片')}</H><YinPhotoWallM photos={data.result.photos} /></Card>}
-      {data.insight && <InsightCards insight={data.insight} mk={(itemKey, label, value, basis) => ({ kind: data.kind, refId: id, itemKey, label, value, basis })} />}
-      <Reading kind={data.kind} refId={id} label="AI 解读" />
+      <RecordBody kind={data.kind} rec={data} navigation={navigation} />
     </Screen>
   );
 }
@@ -655,7 +594,7 @@ export function ZiweiScreen() {
         {board}
         <View style={{ marginBottom: 8 }}>
           <Btn primary title="就这张命盘自由提问" onPress={() => ask({ kind: 'ziwei', refId: pid, itemKey: 'free', label: '整张紫微盘', value: `${z.juName}，命宫${z.mingBranch}，${z.currentDaxian || ''}`, basis: z.mingSummary, year })} />
-          <Btn title="打印 / 存为 PDF" onPress={() => printZiwei(z, year, t, sel ?? undefined).catch((e) => Alert.alert(t('打印 / 存为 PDF'), (e as Error).message))} />
+          <PdfBar refId={pid} kinds={['ziwei']} sel={sel ?? undefined} report={{ kind: 'ziwei', result: z, year, who: profiles.find((p) => p.id === pid)?.name }} />
         </View>
         <P small soft style={{ marginBottom: 8 }}>{t('红色边框为命宫，蓝色底为当年流年命宫。点击任一宫位查看释义，浅色底为该宫的三方四正。「限」为大限四化，「流」为流年四化。')}</P>
         {[selPalace].filter(Boolean).map((p: any) => (

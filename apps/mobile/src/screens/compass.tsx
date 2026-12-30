@@ -1,8 +1,8 @@
 // 手机端风水罗盘：实时读取手机罗盘，即时显示坐向、八宅、玄空飞星、二十四山、当年方位、山水水口、地理五诀
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { MOUNTAINS, MOUNTAIN_ELEMENT, STAR_NAMES, bazhai, flyingStars, luopanReading, guaYearOf, jdnFromLunar, lifeGua, mountainOf, periodOf, ymdFromJdn } from '@yijing/engine';
-import { Btn, Card, Choice, Err, Field, P, SERIF, Screen, Seg, TxNote, elColor, styles, useApp, useTx } from '../core';
+import { fangweiYearNow, MOUNTAINS, MOUNTAIN_ELEMENT, STAR_NAMES, bazhai, flyingStars, luopanReading, guaYearOf, jdnFromLunar, lifeGua, mountainOf, periodOf, ymdFromJdn } from '@yijing/engine';
+import { Btn, Card, Choice, Err, Field, P, PdfBar, SERIF, Screen, Seg, TxNote, elColor, styles, useApp, useTx } from '../core';
 import { LuopanView } from '../luopan';
 import { sensorLine, useLiveCompass } from '../heading';
 import { ArCompassModal } from '../arcompass';
@@ -14,7 +14,7 @@ type Tab = 'bazhai' | 'xuankong' | 'liunian' | 'shanshui' | 'wujue' | 'shan';
 export function CompassScreen() {
   const { c, t, profiles } = useApp();
   const x = useTx();
-  const now = new Date().getFullYear();
+  const now = fangweiYearNow();
   const [deg, setDeg] = useState(180);
   const [live, setLive] = useState(false);
   const [err, setErr] = useState('');
@@ -63,6 +63,7 @@ export function CompassScreen() {
         <MeasureBox m={ms} deg={deg} />
       </Card>
       <Card><ShanshuiSummary facingDeg={facingDeg} year={year} exitM={exitM} /></Card>
+      <PdfBar report={{ kind: 'compass', year, result: { facingDeg, exitM, fromM, gua: person?.gua, period: periodOf(Number(built) || now), replacement: useTi } }} />
       <Card>
         <TxNote /><P>{x(bz.houseGua)} · {t(bz.houseGroup)} · {x(fs.periodName)} · {t(fs.pattern)}{fs.patterns?.length ? ` · ${fs.patterns.map((p: any) => t(p.name)).join('、')}` : ''}</P>
         <Choice label="宅主（可选，用于命卦配宅）" value={pid} options={[{ v: '', l: t('不选') }, ...profiles.map((p) => ({ v: p.id, l: p.name }))]} onChange={setPid} />

@@ -1,6 +1,6 @@
 // 阴宅风水（墓地）：测坐向、标水口与来水、核对形峦（龙穴砂水向）、年家吉凶 → 推演与补救方案
 import React, { useState } from 'react';
-import { MOUNTAINS, mountainOf } from '@yijing/engine';
+import { fangweiYearNow, MOUNTAINS, mountainOf } from '@yijing/engine';
 import { Luopan } from '../luopan';
 import { Ask, ErrorText, Page, ProfilePicker, Reading, Spinner, api, go, useApp, useLoad, useRoute, useTx } from '../lib';
 import { InsightView } from '../insight';
@@ -35,9 +35,10 @@ function YinzhaiNew() {
   const [deg, setDeg] = useState(180);
   const [exit, setExit] = useState('');
   const [from, setFrom] = useState('');
-  const [year, setYear] = useState(String(new Date().getFullYear()));
+  const [year, setYear] = useState(String(fangweiYearNow()));
   const [name, setName] = useState('');
   const [deadYear, setDeadYear] = useState('');
+  const [kids, setKids] = useState('');
   const [pid, setPid] = useState('');
   const [f, setF] = useState<Record<string, boolean | undefined>>({});
   const [notes, setNotes] = useState('');
@@ -50,7 +51,8 @@ function YinzhaiNew() {
   const [shaOn, setShaOn] = useState<boolean[]>([]);
   const [hint, setHint] = useState('');
   const fm = mountainOf(deg);
-  const yr = Number(year) >= 1901 && Number(year) <= 2099 ? Number(year) : new Date().getFullYear();
+  const yr = Number(year) >= 1901 && Number(year) <= 2099 ? Number(year) : fangweiYearNow();
+  const kidYears = (kids.match(/\d{4}/g) || []).map(Number).filter((y) => y >= 1900 && y <= 2100).slice(0, 6);
   const ms = useMeasure(deg, setDeg, setExit, setFrom);
   const facingDeg = ms.facingDeg;
   const AC = (itemKey: string, label: string, value?: string, basis?: string) => ({ kind: 'compass', refId: `deg:${facingDeg}`, itemKey, label, value, basis });
@@ -72,7 +74,7 @@ function YinzhaiNew() {
     try {
       const photoSha = (vision?.sha || []).filter((_, i) => shaOn[i]).map((x) => { const p = x.photo ? vision!.list[x.photo - 1] : undefined; return { type: x.type, detail: x.detail, slot: p?.slot, deg: p?.deg }; });
       const body = {
-        facingDeg, waterExitDeg: exit ? MDEG(exit) : undefined, waterFromDeg: from ? MDEG(from) : undefined, year: Number(year) || undefined, deceasedBirthYear: deadYear ? Number(deadYear) : undefined, profileId: pid || undefined,
+        facingDeg, waterExitDeg: exit ? MDEG(exit) : undefined, waterFromDeg: from ? MDEG(from) : undefined, year: Number(year) || undefined, deceasedBirthYear: deadYear ? Number(deadYear) : undefined, descendantYears: kidYears, profileId: pid || undefined,
         forms: Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined)), name, notes,
         photos: photos.map((p) => ({ slot: p.slot, deg: p.deg, thumb: p.thumb, observations: p.observations, takenAt: p.takenAt })), photoSha,
       };
@@ -95,7 +97,7 @@ function YinzhaiNew() {
       <section className="panel">
         <h3 style={{ marginTop: 0 }}>{t('山水水口 · 当年方位 · 地理五诀')}</h3>
         <p className="small muted">{t('不用拍照，转好罗盘就能看。在这里测到或选好的水口、来水，会一起填进下面「3. 水口与来水」；当年方位按第 5 步的安葬或修坟年份。')}</p>
-        <FangweiTabs facingDeg={facingDeg} year={yr} A={AC} exitM={exit} fromM={from} setExitM={setExit} setFromM={setFrom} onMeasure={(w) => { ms.start(w); window.scrollTo({ top: 0, behavior: 'smooth' }); }} measuring={!!ms.measure} yearHint="年份在第 5 步「安葬或修坟年份」里改。" />
+        <FangweiTabs facingDeg={facingDeg} year={yr} A={AC} exitM={exit} fromM={from} setExitM={setExit} setFromM={setFrom} onMeasure={(w) => { ms.start(w); window.scrollTo({ top: 0, behavior: 'smooth' }); }} measuring={!!ms.measure} yearHint="年份在第 5 步「安葬或修坟年份」里改。" yin={{ deceased: deadYear ? Number(deadYear) : undefined, descendants: kidYears }} />
       </section>
       <section className="panel">
         <h3 style={{ marginTop: 0 }}>{t('2. 实景照片（可选）')}</h3>
@@ -146,6 +148,7 @@ function YinzhaiNew() {
         <div className="row">
           <label className="field">{t('安葬或修坟年份')}<input type="number" min={1901} max={2099} value={year} onChange={(e) => setYear(e.target.value)} style={{ width: 120 }} /></label>
           <label className="field">{t('亡者出生年（看冲克，可选）')}<input type="number" min={1850} max={2100} value={deadYear} onChange={(e) => setDeadYear(e.target.value)} style={{ width: 160 }} /></label>
+          <label className="field">{t('主要后人出生年（可选，可填多个）')}<input value={kids} onChange={(e) => setKids(e.target.value)} placeholder={t('如：1968 1972')} style={{ width: 200 }} /></label>
           <label className="field">{t('名称（可选）')}<input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} placeholder={t('如：祖父墓')} /></label>
         </div>
         <ProfilePicker value={pid} onChange={setPid} label="亡者档案（可选，代替出生年）" />
@@ -201,7 +204,7 @@ function YinzhaiResult({ id }: { id: string }) {
       </section>
       <section className="panel">
         <h3 style={{ marginTop: 0 }}>{t('山水水口 · 当年方位 · 地理五诀')}</h3>
-        <FangweiTabs facingDeg={r.facingDeg} year={r.year} A={A} exitM={r.waterExit || ''} fromM={r.waterFrom || ''} yearHint="" />
+        <FangweiTabs facingDeg={r.facingDeg} year={r.year} A={A} exitM={r.waterExit || ''} fromM={r.waterFrom || ''} yearHint="" yin={{ deceased: r.deceasedBirthYear, descendants: r.descendantYears || [] }} />
       </section>
       <YinPhotoWall photos={r.photos} />
       <InsightView insight={data.insight} mk={(k, label, value, basis) => A(k, label, value, basis)} />

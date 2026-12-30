@@ -1,13 +1,48 @@
 // 手机端：易学学堂（六十四卦与八卦），对应网页版 apps/web/src/pages/xuetang.tsx
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { Ask, Btn, Card, Err, Field, H, Hexagram, Loading, P, SERIF, Screen, api, styles, useApp, useLoad } from '../core';
+import { PLAIN_LIST, type PlainEntry } from '@yijing/client';
+import { Ask, Btn, Card, Err, Field, H, Hexagram, Loading, P, PlainBody, PlainBox, SERIF, Screen, api, styles, useApp, useLoad } from '../core';
+
+/** 大白话词典：看不懂的词点一下就有解释 */
+function PlainDict() {
+  const { c, t } = useApp();
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const cats = useMemo(() => {
+    const k = q.trim();
+    const m = new Map<string, PlainEntry[]>();
+    for (const e of PLAIN_LIST) if (!k || e.term.includes(k) || e.what.includes(k)) m.set(e.cat, [...(m.get(e.cat) || []), e]);
+    return [...m];
+  }, [q]);
+  return (
+    <>
+      <P soft>{t('看不懂的词，点一下就有大白话解释，还能分享给家人朋友。')}</P>
+      <Field label="搜一个看不懂的词" value={q} onChangeText={setQ} autoCapitalize="none" />
+      {!cats.length && <P soft>{t('没有找到这个词')}</P>}
+      {cats.map(([cat, es]) => (
+        <Card key={cat}>
+          <H>{t(cat)}</H>
+          <View style={[styles.row, { gap: 14, marginVertical: 6 }]}>
+            {es.map((e) => (
+              <Pressable key={e.term} onPress={() => setOpen(open === e.term ? null : e.term)} accessibilityRole="button" accessibilityState={{ expanded: open === e.term }} hitSlop={4}>
+                <Text style={{ color: open === e.term ? c.red : c.blue, fontSize: 16, paddingVertical: 5 }}>{t(e.term)}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {es.filter((e) => e.term === open).map((e) => <PlainBox key={e.term} term={e.term}><PlainBody e={e} /></PlainBox>)}
+        </Card>
+      ))}
+    </>
+  );
+}
 
 export function XuetangScreen({ navigation, route }: any) {
   const { c, t } = useApp();
   const num = Number(route?.params?.num) || 0;
   const hx = useLoad(() => api.get('/api/xuetang/hexagrams'), []);
   const tg = useLoad(() => api.get('/api/xuetang/trigrams'), []);
+  const [dict, setDict] = useState(false);
   const [q, setQ] = useState('');
   const list = useMemo(() => (hx.data || []).filter((h: any) => !q || h.name.includes(q) || h.fullName.includes(q) || String(h.number) === q.trim()), [hx.data, q]);
   const cur = (hx.data || []).find((h: any) => h.number === num);
@@ -35,8 +70,16 @@ export function XuetangScreen({ navigation, route }: any) {
     </Screen>
   );
 
+  const tabs = (
+    <View style={[styles.row, { gap: 8, marginBottom: 10 }]}>
+      <Btn small primary={!dict} title="六十四卦" onPress={() => setDict(false)} />
+      <Btn small primary={dict} title="大白话词典" onPress={() => setDict(true)} />
+    </View>
+  );
+  if (dict) return <Screen title="学堂" sub="大白话词典">{tabs}<PlainDict /></Screen>;
   return (
     <Screen title="学堂" sub="六十四卦 · 八卦">
+      {tabs}
       <P small soft>{t('按文王卦序浏览六十四卦：卦辞、上下卦、八宫世应。点「问」可以请 AI 讲解卦义与现代理解。')}</P>
       {(hx.loading || tg.loading) && <Loading />}
       <Err msg={hx.error || tg.error} />

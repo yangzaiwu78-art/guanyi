@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { SHICHEN_OPTIONS } from '@yijing/engine';
 import { BookPanel } from './books';
-import { CLICKABLE_RE, ICONS, PLACES, TIMEZONE_OPTIONS, findPlace, searchPlaces, buildIcs, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type StreamEvent, type T } from '@yijing/client';
+import { PageIntro, PlainCard } from './plain';
+import { CLICKABLE_RE, ICONS, PLACES, PLAIN_ASK, TIMEZONE_OPTIONS, findPlace, searchPlaces, buildIcs, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type StreamEvent, type T } from '@yijing/client';
 
 /** 以档案为对象的解读类型（其余以记录为对象） */
 export const PROFILE_KINDS = ['bazi', 'liunian', 'daily', 'career', 'wealth', 'health', 'love', 'ziwei'];
@@ -93,7 +94,7 @@ export function Page({ title, sub, children }: { title: string; sub?: string; ch
   return (
     <div className="page">
       <h1 className="page-title">{t(title)}{sub && <small>{t(sub)}</small>}</h1>
-      <div className="page-body">{children}</div>
+      <div className="page-body"><PageIntro title={title} />{children}</div>
     </div>
   );
 }
@@ -242,7 +243,7 @@ function ChatDrawer({ anchor, onClose, onAsk }: { anchor: Anchor; onClose: () =>
   const endRef = useRef<HTMLDivElement>(null);
   const ab = useRef<{ abort?: () => void }>({});
   useEffect(() => { setMsgs([]); setConv(null); setErr(''); }, [anchor]);
-  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [msgs]);
+  useEffect(() => { if (msgs.length) endRef.current?.scrollIntoView({ block: 'end' }); }, [msgs]);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => { removeEventListener('keydown', k); ab.current.abort?.(); }; }, [onClose]);
   const send = async (q: string) => {
     if (!q.trim() || busy) return;
@@ -277,11 +278,13 @@ function ChatDrawer({ anchor, onClose, onAsk }: { anchor: Anchor; onClose: () =>
           <button className="quiet" onClick={onClose} aria-label={t('关闭')}>✕</button>
         </header>
         <div className="msgs">
+          <PlainCard anchor={anchor} />
           {anchor.kind === 'book' ? <p className="small muted">{t('AI 会先把这段原文翻成白话，再讲术语和用法；从排盘结果跳来时，还会结合那张盘来说。')}</p>
             : <BookPanel kind={anchor.kind} text={[anchor.label, anchor.value, anchor.basis].filter(Boolean).join('。')} terms={anchor.itemKey?.startsWith('term:') ? [anchor.label] : undefined} from={{ kind: anchor.kind, ref: anchor.refId }} />}
           {!msgs.length && (
             <div className="suggest">
               <p className="muted small">{t('可以直接选一个问题，或在下方输入你想问的：')}</p>
+              {anchor.kind !== 'book' && <button onClick={() => send(t(PLAIN_ASK))}>{t('用大白话讲讲我这个结果')}</button>}
               {suggestQuestions(anchor).map((q) => <button key={q} onClick={() => send(t(q))}>{t(q)}</button>)}
             </div>
           )}
@@ -487,7 +490,10 @@ export async function shareCard(opts: { title: string; subtitle?: string; lines:
   const blob: Blob = await new Promise((r) => c.toBlob((b) => r(b!), 'image/png'));
   const file = new File([blob], 'share.png', { type: 'image/png' });
   const nav: any = navigator;
-  if (nav.canShare?.({ files: [file] })) { try { await nav.share({ files: [file], title: opts.title }); return; } catch { /* 用户取消则改为下载 */ } }
+  // 手机走系统分享；电脑直接下载，免得弹出系统分享窗口
+  if (matchMedia('(pointer: coarse)').matches && nav.canShare?.({ files: [file] })) {
+    try { await nav.share({ files: [file], title: opts.title }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'share.png'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);

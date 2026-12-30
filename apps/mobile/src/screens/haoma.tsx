@@ -1,8 +1,8 @@
 // 手机端：号码吉凶（手机号、车牌号）与按八字选号
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { Btn, Card, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp } from '../core';
-import { InsightCards } from '../insight';
+import { Btn, Card, Err, Field, H, Loading, P, ProfileSelect, Screen, Seg, api, styles, useApp } from '../core';
+import { HaomaBody } from '../results';
 
 export function HaomaScreen() {
   const { c, t, profiles } = useApp();
@@ -28,7 +28,6 @@ export function HaomaScreen() {
     try { setPick(await api.post('/api/haoma/pick', { kind, profileId: pid || undefined, candidates: cands, prefix, tailLength: Number(len), avoid4: true })); } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
-  const r = rec?.result;
   return (
     <Screen title="号码吉凶" sub="手机号 · 车牌号 · 选号">
       <Seg value={tab} options={[['phone', '手机号'], ['plate', '车牌号'], ['pick', '按八字选号']]} onChange={(v) => { setTab(v); setRec(null); if (v !== 'pick') setKind(v); }} />
@@ -53,27 +52,7 @@ export function HaomaScreen() {
         <Err msg={err} />
       </Card>
       {busy && <Loading />}
-      {tab !== 'pick' && r && (
-        <>
-          <Card>
-            <View style={[styles.row, { justifyContent: 'space-between' }]}>
-              <View><P small soft>{t(r.kind === 'phone' ? '手机号码' : '车牌号')}</P><Text style={{ fontFamily: SERIF, fontSize: 20, fontWeight: '700', color: c.ink }}>{r.raw}</Text></View>
-              <View style={{ alignItems: 'flex-end' }}><Text style={{ fontFamily: SERIF, fontSize: 34, fontWeight: '700', color: r.score >= 65 ? c.gold : r.score < 50 ? c.red : c.ink }}>{r.score}</Text><P small soft>{t(r.level)}</P></View>
-            </View>
-            <H style={{ marginTop: 8 }}>{t('数字磁场')}</H>
-            <View style={styles.row}>{r.pairs.map((p: any, i: number) => (
-              <View key={i} style={{ borderWidth: 1, borderColor: p.luck === '吉' ? c.gold : c.line, borderRadius: 3, paddingHorizontal: 6, paddingVertical: 3, marginRight: 6, marginBottom: 6 }}>
-                <Text style={{ color: p.luck === '吉' ? c.ink : c.soft }}>{p.pair} <Text style={{ fontFamily: SERIF, fontWeight: '700' }}>{t(p.star)}</Text></Text>
-              </View>
-            ))}</View>
-            <P small>{t(r.tail.text)}</P>
-            {r.owner && <P small soft>{t('喜用数字')} {r.owner.lucky.join(' ')} · {t('忌')} {r.owner.unlucky.join(' ') || t('无')}</P>}
-            <P small soft>{t('尾四位数理')}：{t('余')} {r.shuli.value}，{t(r.shuli.luck)}</P>
-          </Card>
-          <InsightCards insight={rec.insight} mk={(k, label, value, basis) => ({ kind: 'haoma', refId: rec.id, itemKey: k, label, value, basis })} />
-          <Reading kind="haoma" refId={rec.id} label="号码解读" />
-        </>
-      )}
+      {tab !== 'pick' && rec && <HaomaBody rec={rec} />}
       {tab === 'pick' && pick && (
         <>
           {pick.owner && <P small soft>{pick.owner.name}：{t('喜用数字')} {pick.owner.lucky.join(' ')}，{t('尾数宜避开')} {pick.owner.unlucky.join(' ') || t('无')}</P>}

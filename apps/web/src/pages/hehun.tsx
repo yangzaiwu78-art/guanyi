@@ -48,11 +48,13 @@ export function HehunPage() {
           <section className="panel">
             <p style={{ fontFamily: 'var(--serif)', fontSize: '1.5rem', margin: 0 }}>{r.total}<span className="small muted"> / 100 · {r.level}</span><Ask anchor={A('total', `${modeLabel}总评`, `${r.total}分，${r.level}`)} /></p>
             {r.persons && <p className="small muted">{r.persons.map((p: any) => `${p.name} ${p.pillars.join(' ')}`).join(' · ')}</p>}
-            <table className="plain">
-              <tbody>{r.items.map((i: any) => (
-                <tr key={i.key}><td style={{ whiteSpace: 'nowrap' }}>{i.title}</td><td style={{ width: '35%' }}><div className="bar"><span style={{ width: `${(i.score / i.max) * 100}%` }} /></div></td><td>{i.score}/{i.max}</td><td className="small">{i.detail}{i.basis && <><br /><span className="muted">{t('依据')}：{i.basis}</span></>}</td><td><Ask anchor={A(i.key, i.title, `${i.score}/${i.max}：${i.detail}`, i.basis)} /></td></tr>
-              ))}</tbody>
-            </table>
+            <ul className="score-list">{r.items.map((i: any) => (
+              <li key={i.key}>
+                <div className="score-head"><strong>{t(i.title)}</strong><div className="bar"><span style={{ width: `${(i.score / i.max) * 100}%` }} /></div><span>{i.score}/{i.max}</span><Ask anchor={A(i.key, i.title, `${i.score}/${i.max}：${i.detail}`, i.basis)} /></div>
+                <p className="small">{i.detail}</p>
+                {i.basis && <p className="small muted">{t('依据')}：{i.basis}</p>}
+              </li>
+            ))}</ul>
             <ul className="small">{r.advice.map((x: string) => <li key={x}>{x}</li>)}</ul>
           </section>
           {r.years && (r.years.good.length > 0 || r.years.avoid.length > 0) && (

@@ -1,14 +1,14 @@
 // 手机端：阴宅风水（墓地）—— 手机罗盘测向、水口与来水、形峦核对、年家吉凶
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import * as Location from 'expo-location';
-import { MOUNTAINS, mountainOf } from '@yijing/engine';
-import { Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad } from '../core';
+import { fangweiYearNow, MOUNTAINS, mountainOf } from '@yijing/engine';
+import { Btn, Card, Choice, Err, Field, H, Loading, P, ProfileSelect, SERIF, Screen, Seg, api, styles, useApp, useLoad } from '../core';
 import { LuopanView } from '../luopan';
 import { sensorLine, useLiveCompass } from '../heading';
-import { InsightCards } from '../insight';
+import { YinzhaiBody } from '../results';
 import { ArCompassModal } from '../arcompass';
-import { YinPhotoWallM, YinPhotosM, type MPhoto, type MVision } from '../yinphotos';
+import { YinPhotosM, type MPhoto, type MVision } from '../yinphotos';
 import { FangweiTabs, MeasureBox, ShanshuiSummary, useMeasure } from '../fangwei';
 
 const MDEG = (m: string) => MOUNTAINS.indexOf(m) * 15;
@@ -21,8 +21,9 @@ export function YinzhaiScreen({ navigation }: any) {
   const [live, setLive] = useState(false);
   const [exit, setExit] = useState('');
   const [from, setFrom] = useState('');
-  const [year, setYear] = useState(String(new Date().getFullYear()));
+  const [year, setYear] = useState(String(fangweiYearNow()));
   const [deadYear, setDeadYear] = useState('');
+  const [kids, setKids] = useState('');
   const [pid, setPid] = useState('');
   const [f, setF] = useState<Record<string, '1' | '0' | ''>>({});
   const [rec, setRec] = useState<any>(null);
@@ -55,18 +56,18 @@ export function YinzhaiScreen({ navigation }: any) {
       const formsBody = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== '').map(([k, v]) => [k, v === '1']));
       const photoSha = (vision?.sha || []).filter((_, i) => shaOn[i]).map((x) => { const p = x.photo ? vision!.list[x.photo - 1] : undefined; return { type: x.type, detail: x.detail, slot: p?.slot, deg: p?.deg }; });
       setRec(await api.post('/api/yinzhai', {
-        facingDeg, waterExitDeg: exit ? MDEG(exit) : undefined, waterFromDeg: from ? MDEG(from) : undefined, year: Number(year) || undefined, deceasedBirthYear: deadYear ? Number(deadYear) : undefined, profileId: pid || undefined, forms: formsBody,
+        facingDeg, waterExitDeg: exit ? MDEG(exit) : undefined, waterFromDeg: from ? MDEG(from) : undefined, year: Number(year) || undefined, deceasedBirthYear: deadYear ? Number(deadYear) : undefined, descendantYears: kidYears, profileId: pid || undefined, forms: formsBody,
         photos: photos.map((p) => ({ slot: p.slot, deg: p.deg, thumb: p.thumb, observations: p.observations, takenAt: p.takenAt })), photoSha,
       }));
     } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
-  const r = rec?.result;
   // 不用拍照也能看：山水水口、当年方位、地理五诀；在这里测到的水口、来水直接填进下面「水口与来水」
   const ms = useMeasure(deg, setDeg, setExit, setFrom, () => setLive(false));
   const facingDeg = ms.facingDeg;
   const fm = mountainOf(facingDeg);
-  const yr = Number(year) >= 1901 && Number(year) <= 2099 ? Number(year) : new Date().getFullYear();
+  const yr = Number(year) >= 1901 && Number(year) <= 2099 ? Number(year) : fangweiYearNow();
+  const kidYears = (kids.match(/\d{4}/g) || []).map(Number).filter((y) => y >= 1900 && y <= 2100).slice(0, 6);
   const AC = (itemKey: string, label: string, value?: string, basis?: string) => ({ kind: 'compass', refId: `deg:${facingDeg}`, itemKey, label, value, basis });
   return (
     <Screen title="阴宅风水" sub="坐向 · 水口 · 形峦 · 年家">
@@ -85,9 +86,9 @@ export function YinzhaiScreen({ navigation }: any) {
       </Card>
       <Card><ShanshuiSummary facingDeg={facingDeg} year={yr} exitM={exit} /></Card>
       <Card>
-        <H>{t('山水水口 · 当年方位 · 地理五诀')}</H>
+        <H>{t('山水水口 · 当年方位 · 地理五诀 · 分金择日')}</H>
         <P small soft>{t('不用拍照，转好罗盘就能看。在这里测到或选好的水口、来水，会一起填进下面「水口与来水」；当年方位按「安葬或修坟年份」。')}</P>
-        <FangweiTabs facingDeg={facingDeg} year={yr} A={AC} exitM={exit} fromM={from} onMeasure={ms.start} measuring={!!ms.measure} />
+        <FangweiTabs facingDeg={facingDeg} year={yr} A={AC} exitM={exit} fromM={from} onMeasure={ms.start} measuring={!!ms.measure} yin={{ deceased: deadYear ? Number(deadYear) : undefined, descendants: kidYears }} />
       </Card>
       <Card>
         <H>{t('实景照片（可选）')}</H>
@@ -127,38 +128,12 @@ export function YinzhaiScreen({ navigation }: any) {
           <View style={{ flex: 1, marginRight: 6 }}><Field label="安葬或修坟年份" keyboardType="number-pad" value={year} onChangeText={setYear} /></View>
           <View style={{ flex: 1 }}><Field label="亡者出生年（可选）" keyboardType="number-pad" value={deadYear} onChangeText={setDeadYear} /></View>
         </View>
+        <Field label="主要后人出生年（可选，可填多个）" placeholder={t('如：1968 1972')} value={kids} onChangeText={setKids} />
         <ProfileSelect label="亡者档案（可选）" value={pid} onChange={setPid} />
       </Card>
       <Err msg={err} />
       <Btn primary title={busy ? '分析中…' : '开始分析'} onPress={run} disabled={busy} />
-      {r && (
-        <>
-          <Card>
-            <H>{t('坐')}{r.sitting.name}{t('向')}{r.facing.name} · {r.ju ? `${t(r.ju)}${t('局')}` : t('未定局')} · {r.flyingStars.periodName} {t(r.flyingStars.pattern)}</H>
-            {r.ring && (
-              <View style={[styles.row, { marginTop: 4 }]}>
-                {r.mountains.map((m: string) => (
-                  <View key={m} style={{ width: '16.66%', padding: 2 }}>
-                    <View style={{ borderWidth: m === r.facing.name || m === r.waterExit ? 2 : 1, borderColor: m === r.facing.name ? c.red : m === r.waterExit ? c.blue : c.line, borderRadius: 3, alignItems: 'center', paddingVertical: 3 }}>
-                      <Text style={{ fontFamily: SERIF, fontWeight: '700', color: c.ink }}>{m}</Text>
-                      <Text style={{ fontSize: 11, color: ['长生', '临官', '帝旺', '冠带'].includes(r.ring[m]) ? c.gold : c.soft }}>{t(r.ring[m])}</Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            )}
-            {r.ring && <P small soft>{t('红框为向，蓝框为水口。来水宜自长生、冠带、临官、帝旺方，去水宜出衰、病、死、墓、绝方。')}</P>}
-            <Pressable onPress={() => navigation.navigate('Almanac')}><Text style={{ color: c.blue, marginTop: 6 }}>{t('选安葬吉日')} →</Text></Pressable>
-          </Card>
-          <Card>
-            <H>{t('山水水口 · 当年方位 · 地理五诀')}</H>
-            <FangweiTabs facingDeg={r.facingDeg} year={r.year} A={(k: string, label: string, value?: string, basis?: string) => ({ kind: 'yinzhai', refId: rec.id, itemKey: k, label, value, basis })} exitM={r.waterExit || ''} fromM={r.waterFrom || ''} />
-          </Card>
-          {r.photos?.length > 0 && <Card><H>{t('实景照片')}</H><YinPhotoWallM photos={r.photos} /></Card>}
-          <InsightCards insight={rec.insight} mk={(k, label, value, basis) => ({ kind: 'yinzhai', refId: rec.id, itemKey: k, label, value, basis })} />
-          <Reading kind="yinzhai" refId={rec.id} label="阴宅解读" />
-        </>
-      )}
+      {rec && <YinzhaiBody rec={rec} navigation={navigation} />}
     </Screen>
   );
 }

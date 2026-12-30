@@ -462,7 +462,7 @@ test('奇门、六壬、公司起名、英文名、个人择日、字库导入�
   assert.deepEqual((await api('POST', '/api/translate', { texts: ['喜用木'] })).data.translations, ['EN:喜用木']); // 来自缓存
 });
 
-test('书房：导入 TXT / 文字版 PDF / 扫描版 PDF（OCR），查原文、阅读、搜索、原文问 AI', { timeout: 180_000 }, async () => {
+test('书房：导入 TXT / 文字版 PDF / 扫描版 PDF（OCR），查原文、阅读、搜索、原文问 AI', { timeout: 180_000 }, async (tc) => {
   const fx = (f: string) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', f));
   const up = async (file: string, q: string, token = admin) => {
     const res = await fetch(`${base}/api/admin/books/upload?filename=${encodeURIComponent(file)}&${q}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fx(file) });
@@ -489,9 +489,15 @@ test('书房：导入 TXT / 文字版 PDF / 扫描版 PDF（OCR），查原文�
   assert.equal(meta.meta.author, '沈孝瞻');
   assert.deepEqual(meta.meta.modules, ['八字']);
   assert.deepEqual(meta.toc.map((t: any) => t.title), ['卷首', '論天乙貴人', '論正官', '論用神']);
+  // PDF 相关需要系统装有 poppler（pdfinfo）；没装的机器跳过这几步，其余照测
+  const hasPdf = (() => { try { execSync('pdfinfo -v', { stdio: 'ignore' }); return true; } catch { return false; } })();
+  if (!hasPdf) tc.diagnostic('未安装 poppler-utils：跳过 PDF 导入与扫描识别');
+  let extra = '';
+  if (hasPdf) {
   // 文字版 PDF：保留原书 PDF 和页码
   const j2 = await waitJob((await up('sample.pdf', `title=${encodeURIComponent('测试文字本')}&modules=${encodeURIComponent('八字')}`)).data.id);
   assert.equal(j2.status, 'done', j2.message);
+  extra = j2.bookId;
   const ch = (await api('GET', `/api/books/${j2.bookId}/chapters/2`)).data;
   assert.equal(ch.chapter.title, '論天乙貴人');
   assert.equal(ch.chapter.paras[0].pg, 1);
@@ -510,6 +516,7 @@ test('书房：导入 TXT / 文字版 PDF / 扫描版 PDF（OCR），查原文�
     assert.equal(m3.meta.ocr, true);
     assert.ok(m3.toc.length >= 3 && m3.toc.some((t: any) => t.title.includes('天乙')), JSON.stringify(m3.toc));
   }
+  }
   // 推演结果 → 原文：八字结果优先命理书，标题命中排前
   const hits = (await api('GET', `/api/books/lookup?kind=bazi&text=${encodeURIComponent('日柱逢天乙贵人')}`)).data;
   assert.equal(hits[0].chapterTitle, '論天乙貴人');
@@ -518,15 +525,16 @@ test('书房：导入 TXT / 文字版 PDF / 扫描版 PDF（OCR），查原文�
   assert.equal(zy[0].chapter, 1);
   // 繁体界面：原文保持原样
   const s = (await api('GET', `/api/books/search?q=${encodeURIComponent('伤官见官')}`)).data;
-  assert.ok(s.length >= 2);
+  assert.ok(s.length >= (hasPdf ? 2 : 1));
   // 原文问 AI（离线模板）：带上出处、上下文和来源命盘
   const pid = (await api('GET', '/api/profiles', undefined, admin)).data[0].id;
   const anchor = { kind: 'book', refId: j1.bookId, itemKey: `para:2:0`, label: '《子平真詮》論天乙貴人', value: '天乙貴人者……', fromKind: 'bazi', fromRef: pid };
   const r = await sse('/api/ai/chat', { anchor, message: '这段话对我的命盘意味着什么？' }, admin);
   assert.ok(r.text.includes('子平真詮') && r.text.includes('天乙貴人者'), r.text);
   // 删除
-  assert.equal((await api('DELETE', `/api/admin/books/${j2.bookId}`, undefined, admin)).status, 200);
-  assert.equal((await api('GET', `/api/books/${j2.bookId}/chapters/1`)).status, 404);
+  const gone = extra || j1.bookId;
+  assert.equal((await api('DELETE', `/api/admin/books/${gone}`, undefined, admin)).status, 200);
+  assert.equal((await api('GET', `/api/books/${gone}/chapters/1`)).status, 404);
   assert.equal((await api('DELETE', '/api/admin/books/zhouyi', undefined, admin)).status, 400);
 });
 

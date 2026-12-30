@@ -1,7 +1,7 @@
 // 风水罗盘：转动罗盘即时看坐向、二十四山、八卦、八宅、玄空飞星（全部在本机计算）
 import React, { useMemo, useState } from 'react';
 import {
-  MOUNTAINS, MOUNTAIN_ELEMENT, STAR_NAMES, TRIGRAMS, bazhai, flyingStars, guaYearOf, jdnFromLunar, lifeGua, luopanReading, mountainOf, periodOf, ymdFromJdn,
+  fangweiYearNow, MOUNTAINS, MOUNTAIN_ELEMENT, STAR_NAMES, TRIGRAMS, bazhai, flyingStars, guaYearOf, jdnFromLunar, lifeGua, luopanReading, mountainOf, periodOf, ymdFromJdn,
 } from '@yijing/engine';
 import { Luopan } from '../luopan';
 import { Ask, El, Page, ProfilePicker, TxNote, go, useApp, useTx } from '../lib';
@@ -16,7 +16,7 @@ type Tab = 'bazhai' | 'xuankong' | 'liunian' | 'shanshui' | 'wujue' | 'shan' | '
 export function CompassPage() {
   const { t, profiles } = useApp();
   const x = useTx();
-  const now = new Date().getFullYear();
+  const now = fangweiYearNow();
   const [deg, setDeg] = useState(180);
   const [tab, setTab] = useState<Tab>('bazhai');
   const [pid, setPid] = useState('');

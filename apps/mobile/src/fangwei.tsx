@@ -1,8 +1,11 @@
 // 手机端罗盘页、阴宅页共用：坐向山水摘要、当年吉凶方位、山水水口（三合水法）、地理五诀图解
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import Svg, { G, Path, Text as SvgText } from 'react-native-svg';
-import { DILI_WUJUE, MOUNTAINS, SIDA_SHUIKOU, WUJUE_DIAGRAM, annualFangwei, luopanReading, mountainOf, shanshui, yinzhai } from '@yijing/engine';
+import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
+import {
+  DILI_WUJUE, MOUNTAINS, SIDA_SHUIKOU, WUJUE_DETAIL, WUJUE_DIAGRAM, annualFangwei, burialDays, burialMonths, burialYears, fangweiYearNow, fenjin, huangquanNote, luopanReading, mingCheck,
+  monthInfoAt, mountainOf, shanshui, shuifa, yinzhai, type WujueIcon,
+} from '@yijing/engine';
 import { Ask, Btn, Choice, H, P, SERIF, Seg, styles, useApp, useTx } from './core';
 
 export type MkAnchor = (itemKey: string, label: string, value?: string, basis?: string) => any;
@@ -80,7 +83,7 @@ export function LiunianBlock({ facingDeg, year, A }: { facingDeg: number; year: 
         <H style={{ flex: 1, marginBottom: 0 }}>{year}{t('年')}（{x(an.ganzhi)}）· {x(an.centerName)}{t('入中')}</H>
         <Ask anchor={A('liunian', `${year}年吉凶方位`, `太岁${an.taisui}，岁破${an.suipo}，三煞在${an.sansha.dir}（${an.sansha.mountains.join('')}），${an.centerName}入中`, an.note)} />
       </View>
-      <P small soft>{t('上方为南。点格子看说明。')}</P>
+      <P small soft>{t('按立春换年')}：{an.range.start} ~ {an.range.end}。{t('上方为南。点格子看该方宜忌与化解。')}</P>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderColor: c.line }}>
         {an.palaces.map((q) => (
           <Pressable key={q.palace} onPress={() => setLc(q.palace)} style={{ width: '33.33%', aspectRatio: 1, borderWidth: lc === q.palace ? 2 : 0.5, borderColor: lc === q.palace ? c.blue : c.line, padding: 4, justifyContent: 'center', alignItems: 'center', backgroundColor: q.tone === '凶' ? c.red + '14' : q.tone === '吉' ? c.gold + '14' : undefined }}>
@@ -95,19 +98,99 @@ export function LiunianBlock({ facingDeg, year, A }: { facingDeg: number; year: 
         <P small style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{t(p.direction)}（{x(p.palace)}{p.mountains.length ? ` ${x(p.mountains.join(''))}` : ''}）</Text>{x(p.starName)}：{x(p.text)}{p.tags.length ? `；${t('又逢')}${p.tags.map((g) => t(g)).join('、')}` : ''}</P>
         <Ask small anchor={A(`liunian:${p.palace}`, `${year}年${p.direction}`, `${p.starName}${p.tags.length ? `，${p.tags.join('、')}` : ''}`, p.text)} />
       </View>
+      {p.palace !== '中' && <P small style={{ color: p.dongtu ? c.gold : c.red }}>{p.dongtu ? t('当年此方可动土、修造') : t('当年此方忌动土、修造')}</P>}
+      <P small soft>{t('宜忌与化解')}：{x(p.advice)}</P>
+      {p.detail.some((d) => d.tags.length) && <P small>{p.detail.map((d) => `${x(d.mountain)} ${d.tags.length ? d.tags.map((g) => t(g)).join('、') : t('无')}`).join('　')}</P>}
       {an.sha.map((s) => (
         <View key={s.name} style={[styles.row, { marginTop: 8, alignItems: 'flex-start' }]}>
           <View style={{ flex: 1 }}>
             <P small><Text style={{ fontWeight: '700', color: tc(s.tone) }}>{t(s.name)} {x(s.mountains.join(''))}　</Text>{x(s.text)}</P>
             <P small soft>{x(s.rule)}</P>
+            <P small>{t('宜忌与化解')}：{x(s.advice)}</P>
           </View>
-          <Ask small anchor={A(`liunian:${s.name}`, `${year}年${s.name}`, s.mountains.join(''), s.text)} />
+          <Ask small anchor={A(`liunian:${s.name}`, `${year}年${s.name}`, s.mountains.join(''), `${s.text}。${s.advice}`)} />
         </View>
       ))}
       <P small style={{ marginTop: 8, color: c.gold }}>{t('吉方')}：{an.good.map((g) => x(g)).join('、')}</P>
+      <P small style={{ color: c.gold }}>{t('可动土')}：{an.dongtu.ok.map((g) => t(g)).join('、') || t('无')}</P>
+      <P small style={{ color: c.red }}>{t('忌动土')}：{an.dongtu.no.map((g) => x(g)).join('、')}</P>
+      <MonthlyBlock year={year} facingDeg={facingDeg} A={A} />
       <H style={{ marginTop: 10, fontSize: 15 }}>{t('此坐向当年')}（{t('坐')}{x(ss.sitting.name)}{t('向')}{x(ss.facing.name)}）</H>
       {an.hits.map((h) => <P key={h.text} small style={{ color: tc(h.tone) }}>· {x(h.text)}</P>)}
       <P small soft style={{ marginTop: 6 }}>{x(an.note)}</P>
+    </View>
+  );
+}
+
+const PM: Record<string, string[]> = { 坎: ['壬', '子', '癸'], 艮: ['丑', '艮', '寅'], 震: ['甲', '卯', '乙'], 巽: ['辰', '巽', '巳'], 离: ['丙', '午', '丁'], 坤: ['未', '坤', '申'], 兑: ['庚', '酉', '辛'], 乾: ['戌', '乾', '亥'], 中: [] };
+const DIR: Record<string, string> = { 坎: '北', 艮: '东北', 震: '东', 巽: '东南', 离: '南', 坤: '西南', 兑: '西', 乾: '西北', 中: '中宫' };
+
+/** 流月紫白 */
+function MonthlyBlock({ year, facingDeg, A }: { year: number; facingDeg: number; A: MkAnchor }) {
+  const { c, t } = useApp();
+  const x = useTx();
+  const tc = useTone();
+  const an = annualFangwei(year, facingDeg);
+  const ss = shanshui(facingDeg);
+  const [mi, setMi] = useState(() => (year === fangweiYearNow() ? monthInfoAt(Date.now()).monthIndex : 0));
+  const m = an.months[mi];
+  const order = ['巽', '离', '坤', '震', '中', '兑', '艮', '坎', '乾'];
+  const tagsOf = (p: string) => [...(PM[p].includes(m.yuepo) ? ['月破'] : []), ...(PM[p].some((q) => m.sansha.mountains.includes(q)) ? ['月三煞'] : [])];
+  const hits: { tone: string; text: string }[] = [];
+  if (m.wuhuang === ss.sitting.palace) hits.push({ tone: '凶', text: '五黄到坐方，本月坐方忌动土' });
+  if (m.wuhuang === ss.facing.palace) hits.push({ tone: '凶', text: '五黄到向方，本月向方（门口）宜静' });
+  if (m.erhei === ss.facing.palace || m.erhei === ss.sitting.palace) hits.push({ tone: '凶', text: `二黑到${m.erhei === ss.facing.palace ? '向' : '坐'}方，留意健康` });
+  if (m.yuepo === ss.sitting.name || m.sansha.mountains.includes(ss.sitting.name)) hits.push({ tone: '凶', text: `坐${ss.sitting.name}逢${m.yuepo === ss.sitting.name ? '月破' : '月三煞'}，本月忌安葬、修坟` });
+  if (!hits.length) hits.push({ tone: '吉', text: '本月坐向未逢月破、月三煞、五黄' });
+  return (
+    <View style={{ marginTop: 12 }}>
+      <H style={{ fontSize: 15 }}>{t('流月飞星')}</H>
+      <Choice label="月份" value={String(mi)} options={an.months.map((q, i) => ({ v: String(i), l: t(q.name.split('（')[0]) }))} onChange={(v) => setMi(Number(v))} />
+      <View style={[styles.row, { alignItems: 'flex-start', marginTop: 4 }]}>
+        <P small style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{x(m.name)}</Text> {m.start} {t(m.startTerm)}{t('起')} · {x(m.centerName)}{t('入中')} · {t('月破')} {x(m.yuepo)} · {t('月三煞')} {t(m.sansha.dir)}（{x(m.sansha.mountains.join(''))}）</P>
+        <Ask small anchor={A(`liuyue:${m.index}`, `${year}年${m.name}`, `${m.centerName}入中，五黄到${DIR[m.wuhuang]}，月破${m.yuepo}，月三煞在${m.sansha.dir}`, '流月紫白飞星')} />
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderColor: c.line, marginTop: 6, width: '80%', alignSelf: 'center' }}>
+        {order.map((p) => { const n = m.stars[p]; const tg = tagsOf(p); const bad = n === 5 || tg.length > 0; return (
+          <View key={p} style={{ width: '33.33%', aspectRatio: 1.2, borderWidth: 0.5, borderColor: c.line, justifyContent: 'center', alignItems: 'center', backgroundColor: bad ? c.red + '14' : [1, 6, 8, 9].includes(n) ? c.gold + '14' : undefined }}>
+            <Text style={{ fontFamily: SERIF, fontSize: 18, color: bad ? c.red : c.ink }}>{n}</Text>
+            {tg.length > 0 && <Text style={{ fontSize: 10, color: c.red }}>{tg.map((g) => t(g)).join(' ')}</Text>}
+            <Text style={{ fontSize: 10, color: c.soft }}>{t(DIR[p])}</Text>
+          </View>
+        ); })}
+      </View>
+      {hits.map((h) => <P key={h.text} small style={{ color: tc(h.tone), marginTop: 4 }}>· {x(h.text)}</P>)}
+    </View>
+  );
+}
+
+/** 逐山水法 */
+function ShuifaBlock({ facingDeg, exitM, fromM, A }: { facingDeg: number; exitM?: string; fromM?: string; A: MkAnchor }) {
+  const { c, t } = useApp();
+  const x = useTx();
+  const tc = useTone();
+  const [open, setOpen] = useState(false);
+  const sf = shuifa(facingDeg, exitM || undefined, fromM || undefined);
+  const mark = (tone: string) => (tone === '吉' ? '✓' : tone === '凶' ? '✕' : '·');
+  return (
+    <View style={{ marginTop: 12 }}>
+      <View style={[styles.row, { alignItems: 'center' }]}>
+        <H style={{ flex: 1, marginBottom: 0 }}>{t('逐山水法')}（{t(sf.ju)}{t('局')}）</H>
+        <Ask anchor={A('shuifa:all', '逐山水法', `${sf.basedOn}；${sf.flow.name}；${sf.xiang.name}；${sf.conclusion}`, '三合十二长生水法')} />
+      </View>
+      <P small soft>{x(sf.basedOn)}</P>
+      <P small style={{ color: tc(sf.flow.tone) }}><Text style={{ fontWeight: '700' }}>{x(sf.flow.name)}：</Text>{x(sf.flow.text)}</P>
+      <P small style={{ color: tc(sf.xiang.tone) }}><Text style={{ fontWeight: '700' }}>{x(sf.xiang.name)}：</Text>{x(sf.xiang.text)}</P>
+      {sf.checks.map((k) => <P key={k.label} small style={{ color: tc(k.tone) }}><Text style={{ fontWeight: '700' }}>{t(k.label)}：</Text>{x(k.text)}</P>)}
+      <P small style={{ color: tc(sf.conclusionTone) }}><Text style={{ fontWeight: '700' }}>{t('收水出煞')}：</Text>{x(sf.conclusion)}</P>
+      <Btn title={open ? '收起二十四山逐山表' : '展开二十四山逐山表'} onPress={() => setOpen(!open)} />
+      {open && sf.rows.map((r) => (
+        <View key={r.mountain} style={{ paddingVertical: 5, borderBottomWidth: 0.5, borderColor: c.line, backgroundColor: r.flags.length ? c.bg : undefined }}>
+          <P small><Text style={{ fontFamily: SERIF, fontSize: 15, fontWeight: '700' }}>{x(r.mountain)}</Text> {r.deg}° · {t(r.side)} · {t(r.stage)}{r.flags.length ? `　【${r.flags.map((f) => t(f)).join('、')}】` : ''}</P>
+          <P small style={{ color: tc(r.come) }}>{mark(r.come)} {t('作来水')}：{x(r.comeText)}</P>
+          <P small style={{ color: tc(r.go) }}>{mark(r.go)} {t('作去水')}：{x(r.goText)}</P>
+        </View>
+      ))}
     </View>
   );
 }
@@ -138,17 +221,17 @@ export function ShanshuiBlock({ facingDeg, year, A, exitM, fromM, setExitM, setF
       ))}
       <H style={{ marginTop: 12 }}>{t('四大水口')}（{t('向属')}{x(ss.shuangshan)}{t(ss.facingElement)}）</H>
       {ss.options.map((o) => (
-        <View key={o.ju} style={[styles.row, { paddingVertical: 5, borderBottomWidth: 0.5, borderColor: c.line, alignItems: 'flex-start', backgroundColor: exitM && o.mountains.includes(exitM) ? c.bg : undefined }]}>
+        <View key={o.exit} style={[styles.row, { paddingVertical: 5, borderBottomWidth: 0.5, borderColor: c.line, alignItems: 'flex-start', backgroundColor: exitM && o.mountains.includes(exitM) ? c.bg : undefined }]}>
           <View style={{ flex: 1 }}>
-            <P small><Text style={{ fontWeight: '700' }}>{t(o.ju)}{t('局')} · {t('水出')}{x(o.exit)}（{t(o.exitDirection)}）　</Text><Text style={{ color: o.good ? c.gold : c.red }}>{t('此向在')}{t(o.stage)} · {o.good ? t('合') : t('不合')}</Text></P>
+            <P small><Text style={{ fontWeight: '700' }}>{t(o.ju)}{t('局')} · {t('水出')}{x(o.exit)}（{t(o.exitDirection)}）　</Text><Text style={{ color: o.good ? c.gold : c.red }}>{t('此向在')}{o.good ? t(o.xiangName) : t(o.stage)} · {o.good ? t('合') : t('不合')}</Text></P>
             <P small soft>{t('宜来水')}：{x(o.comeFrom.join(' '))}</P>
           </View>
-          <Ask small anchor={A(`shuikou:${o.ju}`, `水出${o.exit}（${o.ju}局）`, `${ss.facing.name}向在${o.stage}位`, ss.basis)} />
+          <Ask small anchor={A(`shuikou:${o.exit}`, `水出${o.exit}（${o.ju}局）`, `${ss.facing.name}向在${o.stage}位`, ss.basis)} />
         </View>
       ))}
       <P small soft style={{ marginTop: 6 }}>{x(ss.basis)}</P>
       <P small style={{ marginTop: 6 }}>{t('八煞')}：{t('坐')}{x(reading.sitting.palace)}{t('宫')}，{t('忌')}<Text style={{ color: c.red, fontWeight: '700' }}>{x(reading.basha)}</Text>{t('方来龙、来水、开门')}</P>
-      <P small>{t('黄泉')}：{reading.huangquan ? <>{t('忌')}<Text style={{ color: c.red, fontWeight: '700' }}>{x(reading.huangquan)}</Text>{t('方来水、去水')}</> : t('地支向不论四路黄泉')}</P>
+      <P small>{t('黄泉')}：{reading.huangquan ? <Text style={{ color: c.red, fontWeight: '700' }}>{x(huangquanNote(reading.facing.name) || `忌${reading.huangquan}方来水、去水`)}</Text> : t('地支向不论四路黄泉')}</P>
       {(setExitM || !!exitM) && <H style={{ marginTop: 12 }}>{t('实地水口与来水')}</H>}
       {onMeasure && (
         <View style={styles.row}>
@@ -183,7 +266,20 @@ export function ShanshuiBlock({ facingDeg, year, A, exitM, fromM, setExitM, setF
           ))}
         </>
       )}
+      <ShuifaBlock facingDeg={facingDeg} exitM={exitM} fromM={fromM} A={A} />
     </View>
+  );
+}
+
+function WujueIconSvg({ icon }: { icon: WujueIcon }) {
+  const { c } = useApp();
+  return (
+    <Svg viewBox="0 0 80 48" width={66} height={40}>
+      {icon.water && <Path d={icon.water} fill={/Z$/.test(icon.water) ? c.blue + '59' : 'none'} stroke={c.blue} strokeWidth={4} strokeLinecap="round" opacity={0.75} />}
+      {icon.hill && <Path d={icon.hill} fill={c.mu + '40'} stroke={c.mu} strokeWidth={1.5} strokeLinejoin="round" />}
+      {icon.line && <Path d={icon.line} fill="none" stroke={c.gold} strokeWidth={3} strokeLinecap="round" />}
+      {icon.xue && <Circle cx={icon.xue[0]} cy={icon.xue[1]} r={3.5} fill={c.red} />}
+    </Svg>
   );
 }
 
@@ -220,8 +316,9 @@ function WujueDiagram({ sel, onSel, names }: { sel: string; onSel: (k: string) =
 
 /** 地理五诀：图解 + 文解 + 四大水局 */
 export function WujueBlock({ facingDeg, A, exitM, fromM }: { facingDeg: number; A: MkAnchor; exitM?: string; fromM?: string }) {
-  const { t } = useApp();
+  const { c, t } = useApp();
   const x = useTx();
+  const tc = useTone();
   const [wj, setWj] = useState('龙');
   const ss = shanshui(facingDeg);
   const names: Record<string, string> = { 向: ss.facing.name, 靠山: ss.sitting.name, 青龙: ss.positions[2].name, 白虎: ss.positions[3].name, ...(exitM ? { 水口: exitM } : {}), ...(fromM ? { 来水: fromM } : {}) };
@@ -239,6 +336,22 @@ export function WujueBlock({ facingDeg, A, exitM, fromM }: { facingDeg: number; 
       </View>
       <P small style={{ marginTop: 6 }}>{x(w.text)}</P>
       {w.points.map((p) => <P key={p} small soft>· {x(p)}</P>)}
+      {WUJUE_DETAIL[w.key].map((sec) => (
+        <View key={sec.title} style={{ marginTop: 12 }}>
+          <H style={{ fontSize: 15 }}>{t(sec.title)}</H>
+          {sec.note && <P small soft>{x(sec.note)}</P>}
+          {sec.kinds.map((k) => (
+            <View key={k.name} style={[styles.row, { alignItems: 'flex-start', paddingVertical: 6, borderBottomWidth: 0.5, borderColor: c.line, borderLeftWidth: 3, borderLeftColor: k.tone === '吉' ? c.gold : k.tone === '凶' ? c.red : c.line, paddingLeft: 6 }]}>
+              {k.icon && <WujueIconSvg icon={k.icon} />}
+              <View style={{ flex: 1 }}>
+                <P small><Text style={{ fontWeight: '700' }}>{t(k.name)}</Text> <Text style={{ color: tc(k.tone) }}>{t(k.tone)}</Text></P>
+                <P small>{x(k.text)}</P>
+              </View>
+              <Ask small anchor={A(`wujue:${w.key}:${k.name}`, `${w.title}·${k.name}`, k.tone, k.text)} />
+            </View>
+          ))}
+        </View>
+      ))}
       <H style={{ marginTop: 12 }}>{t('四大水局')}</H>
       {SIDA_SHUIKOU.map((s) => (
         <View key={s.ju} style={[styles.row, { paddingVertical: 4, alignItems: 'center' }]}>
@@ -250,13 +363,96 @@ export function WujueBlock({ facingDeg, A, exitM, fromM }: { facingDeg: number; 
   );
 }
 
-/** 三个板块合成一张带切换的卡片内容（阴宅页用） */
-export function FangweiTabs(props: Parameters<typeof ShanshuiBlock>[0]) {
-  const { t } = useApp();
-  const [tab, setTab] = useState<'shanshui' | 'liunian' | 'wujue'>('shanshui');
+export type YinPeople = { deceased?: number; descendants: number[] };
+
+/** 阴宅专项：一百二十分金、冲合、宜安葬年份与月份、安葬择日 */
+export function AnzangBlock({ facingDeg, year, A, people }: { facingDeg: number; year: number; A: MkAnchor; people: YinPeople }) {
+  const { c, t } = useApp();
+  const x = useTx();
+  const tc = useTone();
+  const fj = fenjin(facingDeg, people.deceased);
+  const mc = mingCheck(facingDeg, year, people.deceased, people.descendants);
+  const years = burialYears(facingDeg, fangweiYearNow(), 8, people.deceased);
+  const months = useMemo(() => burialMonths(facingDeg), [facingDeg]);
+  const [range, setRange] = useState('120');
+  const [go, setGo] = useState(false);
+  const key = `${facingDeg}|${people.deceased}|${people.descendants.join(',')}|${range}|${go}`;
+  const days = useMemo(() => { if (!go) return undefined; const d = new Date(); return burialDays(facingDeg, { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() }, Number(range), [...(people.deceased ? [people.deceased] : []), ...people.descendants]); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const box = (ok: boolean) => ({ width: '48%' as const, borderWidth: 1, borderColor: ok ? c.gold : c.red, borderRadius: 4, padding: 6, marginBottom: 6 });
   return (
     <View>
-      <Seg value={tab} options={[['shanshui', '山水水口'], ['liunian', '当年方位'], ['wujue', '地理五诀']]} onChange={setTab} />
+      <View style={[styles.row, { alignItems: 'center' }]}>
+        <H style={{ flex: 1, marginBottom: 0 }}>{t('一百二十分金')}（{t('坐')}{x(fj.sitting)}）</H>
+        <Ask anchor={A('fenjin', `坐${fj.sitting}分金`, fj.recommend ? `宜用${fj.recommend.ganzhi}分金（${fj.recommend.nayin}）` : '', fj.note)} />
+      </View>
+      <P small soft>{x(fj.note)}{fj.ming ? ` ${t('亡命')}：${x(fj.ming.ganzhi)}（${x(fj.ming.nayin)}）` : ` ${t('填亡者出生年后，会按纳音生克排出最合的分金。')}`}</P>
+      {fj.slots.map((s, i) => (
+        <View key={s.ganzhi} style={{ paddingVertical: 5, borderBottomWidth: 0.5, borderColor: c.line, backgroundColor: i === fj.current ? c.bg : undefined }}>
+          <P small><Text style={{ fontFamily: SERIF, fontSize: 15, fontWeight: '700' }}>{x(s.ganzhi)}</Text> {x(s.nayin)} · <Text style={{ color: s.good ? c.gold : c.red }}>{t(s.kind)}</Text>{i === fj.current ? `　【${t('当前')}】` : ''}{fj.recommend?.ganzhi === s.ganzhi ? `　【${t('推荐')}】` : ''}</P>
+          <P small soft>{t('坐')} {s.from}°~{s.to}° · {t('向')} {s.facingFrom}°~{s.facingTo}°</P>
+          {s.rel && <P small style={{ color: tc(s.rel.tone) }}>{x(s.rel.text)}</P>}
+        </View>
+      ))}
+      <H style={{ marginTop: 12 }}>{t('坐山与生年冲合')}（{t('坐')}{x(mc.sitting)}，{t('属')}{x(mc.sittingBranch)}）</H>
+      {mc.people.length ? mc.people.map((p) => (
+        <View key={p.who + p.year} style={[styles.row, { alignItems: 'flex-start', marginTop: 4 }]}>
+          <View style={{ flex: 1 }}>
+            <P small><Text style={{ fontWeight: '700' }}>{t(p.who)} {p.year}</Text>（{t('属')}{t(p.zodiac)}）</P>
+            {p.items.map((it) => <P key={it.text} small style={{ color: tc(it.tone) }}>· {x(it.text)}</P>)}
+          </View>
+          <Ask small anchor={A(`ming:${p.who}`, `${p.who}${p.year}年生与坐山`, p.items.map((i) => i.text).join('；'), '坐山与生年冲合')} />
+        </View>
+      )) : <P small soft>{t('填写亡者出生年、主要后人生年后，可看坐山与各人的冲合。')}</P>}
+      <H style={{ marginTop: 12 }}>{t('宜安葬、修坟的年份')}</H>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+        {years.map((y) => (
+          <View key={y.year} style={box(y.ok)}>
+            <P small><Text style={{ fontWeight: '700' }}>{y.year}</Text> {x(y.ganzhi)}</P>
+            <P small style={{ color: y.ok ? c.ink : c.red }}>{y.ok ? (y.good.length ? x(y.good.join('、')) : t('可用')) : x(y.bad.join('、'))}</P>
+          </View>
+        ))}
+      </View>
+      <H style={{ marginTop: 12 }}>{t('未来十二个月')}</H>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+        {months.map((m) => (
+          <View key={m.label} style={box(m.ok)}>
+            <P small><Text style={{ fontWeight: '700' }}>{x(m.label.replace(/^\d+年/, ''))}</Text></P>
+            <P small soft>{m.start}{t('起')}</P>
+            <P small style={{ color: m.ok ? c.ink : c.red }}>{m.ok ? t('可用') : x(m.bad.join('、'))}</P>
+          </View>
+        ))}
+      </View>
+      <H style={{ marginTop: 12 }}>{t('安葬择日参考')}</H>
+      <Choice label="查找范围" value={range} options={['60', '120', '180', '365'].map((n) => ({ v: n, l: t('未来 {n} 天', { n }) }))} onChange={(v) => { setRange(v); setGo(true); }} />
+      {!days ? <Btn primary title="查找安葬日子" onPress={() => setGo(true)} /> : (
+        <>
+          <P small soft>{x(days.note)}{days.skipped.length ? ` ${t('已跳过')}：${x(days.skipped.join('；'))}。` : ''}</P>
+          {days.days.length ? days.days.map((d) => (
+            <View key={d.date} style={[styles.row, { alignItems: 'flex-start', paddingVertical: 6, borderBottomWidth: 0.5, borderColor: c.line }]}>
+              <View style={{ flex: 1 }}>
+                <P small><Text style={{ fontWeight: '700' }}>{d.date}</Text> {x(d.lunar)} · {x(d.dayGz)} {x(d.jianchu)}</P>
+                {[...d.reasons, ...d.extra].map((r) => <P key={r} small style={{ color: /注意|黑道|忌神/.test(r) ? c.red : c.ink }}>· {x(r)}</P>)}
+                {d.hours.length > 0 && <P small soft>{t('吉时')}：{d.hours.slice(0, 3).map((h) => x(h)).join('；')}</P>}
+              </View>
+              <Ask small anchor={A(`zeri:${d.date}`, `${d.date}安葬`, `${d.dayGz} ${d.jianchu}`, [...d.reasons, ...d.extra].join('；'))} />
+            </View>
+          )) : <P small>{t('这段时间没有合适的日子，可把范围放宽到更久，或参考上面的宜用年份。')}</P>}
+        </>
+      )}
+      <P small soft style={{ marginTop: 6 }}>{t('择日为通用参考，正式安葬请结合亡者、主事后人八字由专业人士定日课。')}</P>
+    </View>
+  );
+}
+
+/** 板块合成一张带切换的卡片内容（阴宅页用）；给了 yin 时多一个「分金择日」 */
+export function FangweiTabs(props: Parameters<typeof ShanshuiBlock>[0] & { yin?: YinPeople }) {
+  const { t } = useApp();
+  const [tab, setTab] = useState<'shanshui' | 'liunian' | 'wujue' | 'anzang'>('shanshui');
+  const opts: [typeof tab, string][] = [['shanshui', '山水水口'], ['liunian', '当年方位'], ['wujue', '地理五诀'], ...(props.yin ? [['anzang', '分金择日'] as [typeof tab, string]] : [])];
+  return (
+    <View>
+      <Seg value={tab} options={opts} onChange={setTab} />
+      {tab === 'anzang' && props.yin && <AnzangBlock facingDeg={props.facingDeg} year={props.year} A={props.A} people={props.yin} />}
       {tab === 'shanshui' && <ShanshuiBlock {...props} />}
       {tab === 'liunian' && <LiunianBlock facingDeg={props.facingDeg} year={props.year} A={props.A} />}
       {tab === 'wujue' && <WujueBlock facingDeg={props.facingDeg} A={props.A} exitM={props.exitM} fromM={props.fromM} />}

@@ -556,3 +556,59 @@ li.good, th.good { color: var(--tenghuang); } li.bad, th.bad { color: var(--zhus
 .lp-strip { overflow: hidden; }
 .lp-zoom { overflow: hidden; }
 .cs-shanshui td, .cs-shanshui th { white-space: normal; }
+
+/* 方位加细：流月、逐山水法、五诀细目、分金择日 */
+.fw-detail { margin-top: .6rem; display: grid; gap: .2rem; }
+.fw-detail .good, td.good, div.good { color: var(--tenghuang); } .fw-detail .bad, td.bad, div.bad, td .bad { color: var(--zhusha); }
+.fw-mt { display: inline-block; margin-right: .8rem; }
+.fw-months { flex-wrap: wrap; } .fw-months button { padding: .2rem .5rem; font-size: .85em; }
+.fw-mgrid { max-width: 320px; }
+.fw-details { margin: .5rem 0; } .fw-details summary { cursor: pointer; color: var(--dai); }
+.fw-scroll { overflow-x: auto; max-width: 100%; }
+.fw-rows td, .fw-rows th { white-space: normal; vertical-align: top; }
+.fw-sec h4 { margin-bottom: .3rem; }
+.fw-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .5rem; }
+.fw-kind { display: flex; gap: .5rem; align-items: flex-start; padding: .45rem .55rem; border: 1px solid var(--line); border-radius: 4px; background: var(--xuan); min-width: 0; }
+.fw-kind.good { border-left: 3px solid var(--tenghuang); color: inherit; } .fw-kind.bad { border-left: 3px solid var(--zhusha); color: inherit; }
+.fw-kind > div { min-width: 0; overflow-wrap: anywhere; }
+.fw-icon { width: 72px; flex: 0 0 72px; height: 44px; }
+.chip.good { color: var(--tenghuang); } .chip.bad { color: var(--zhusha); }
+.fw-years { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: .4rem; }
+.fw-year { border: 1px solid var(--line); border-radius: 4px; padding: .35rem .5rem; overflow-wrap: anywhere; }
+.fw-year.good { border-color: var(--tenghuang); color: inherit; } .fw-year.bad { border-color: var(--zhusha); color: inherit; } .fw-year.bad .small { color: var(--zhusha); }
+
+.fw-fenjin td:nth-child(-n+3), .fw-fenjin th { white-space: nowrap; }
+
+.fw-zeri td:nth-child(-n+2), .fw-zeri td:nth-child(4) { white-space: nowrap; }
+
+/* 大白话解释 */
+.plain-card { margin: 0 0 1rem; border: 1px solid var(--line); border-radius: var(--r); padding: .75rem .9rem; background: var(--yuebai); }
+.plain-card h3 { margin: 0 0 .5rem; font-size: 1.1rem; }
+.plain-tag { display: inline-block; margin-right: .5rem; padding: .05rem .4rem; border: 1px solid currentColor; border-radius: var(--r); font-size: .75rem; font-weight: 400; vertical-align: middle; }
+.plain-dl { margin: 0; }
+.plain-dl dt { font-size: .85rem; opacity: .7; }
+.plain-dl dd { margin: 0 0 .6rem; line-height: 1.75; }
+.plain-share, .plain-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.plain-share label { display: inline-flex; align-items: center; gap: .3rem; }
+.plain-share input { width: auto; margin: 0; }
+.plain-chips { margin: .75rem 0; }
+.plain-intro { margin: 0 0 1rem; }
+.plain-intro summary { cursor: pointer; font-family: var(--serif); }
+
+.daily-plain { margin: 0 0 .75rem; font-size: 1.05rem; line-height: 1.75; }
+.score-list { list-style: none; margin: 0; padding: 0; }
+.score-list li { padding: .75rem 0; border-bottom: 1px solid var(--line); }
+.score-list p { margin: .35rem 0 0; }
+.score-head { display: flex; align-items: center; gap: .75rem; }
+.score-head strong { flex: 0 0 6em; font-weight: 600; }
+.score-head .bar { flex: 1; min-width: 40px; }
+/* 飞星盘：方位与「问」单独一行，不压流年数字 */
+.luoshu .pname { position: static; display: flex; align-items: center; justify-content: center; gap: .15rem; margin-top: .15rem; }
+/* 紫微盘窄屏：宫名、岁数顺着往下排，不叠在星曜上 */
+@media (max-width: 640px) {
+  .zw-cell { display: flex; flex-direction: column; padding: .3rem; }
+  .zw-main { padding-right: 20px; }
+  .zw-foot { position: static; margin-top: auto; padding-top: .25rem; flex-wrap: wrap; gap: 0 .25rem; }
+  .zw-name { flex: 1 0 100%; white-space: nowrap; }
+}
+.zw-cell .hua { white-space: nowrap; }

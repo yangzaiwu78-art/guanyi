@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Ask, El, ErrorText, Page, Reading, Scores, Spinner, api, shareCard, todayStr, useApp, useLoad } from '../lib';
+import { Ask, El, ErrorText, Page, Reading, Scores, Spinner, api, shareCard, todayStr, useApp, useLoad, useTx } from '../lib';
+import { plainDaily } from '@yijing/client';
 import { Icon } from '../lib';
 
 const ENTRIES: [string, string, string, string][] = [
   ['#/bazi', '八字命盘', '四柱、大运、流年与命书', 'bazi'], ['#/ziwei', '紫微斗数', '十二宫、主星、四化与大限', 'ziwei'], ['#/hehun', '八字合婚', '两人的五行与夫妻宫', 'hehun'], ['#/naming', '起名改名', '按喜用神与五格起名', 'naming'],
-  ['#/haoma', '号码吉凶', '手机号、车牌号，按八字选号', 'haoma'], ['#/divine', '六爻 · 梅花', '心中有事，起一卦', 'divine'], ['#/shishi', '奇门 · 六壬', '择方位、择时，看事情来龙去脉', 'shishi'], ['#/xuetang', '易学学堂', '六十四卦与八卦', 'xuetang'],
+  ['#/haoma', '号码吉凶', '手机号、车牌号，按八字选号', 'haoma'], ['#/divine', '六爻 · 梅花', '心中有事，起一卦', 'divine'], ['#/shishi', '奇门 · 六壬', '择方位、择时，看事情来龙去脉', 'shishi'], ['#/xuetang', '易学学堂', '六十四卦、八卦、大白话词典', 'xuetang'],
   ['#/books', '典籍书房', '古籍原文，可搜索、可问 AI', 'books'], ['#/luopan', '风水罗盘', '二十四山、八卦、八宅、玄空飞星', 'luopan'], ['#/fengshui', '阳宅风水', '住宅、办公、店铺：户型与方位', 'yangzhai'], ['#/yinzhai', '阴宅风水', '墓地：坐向、水口、形峦与年家吉凶', 'yinzhai'],
   ['#/xiang', '手相面相', '拍照识别后逐项确认', 'xiang'], ['#/almanac', '黄历择日', '宜忌、时辰与吉日', 'almanac'], ['#/records', '我的记录', '卦例、报告与批注', 'records'],
 ];
 
 export function HomePage() {
   const { t, profiles, config } = useApp();
+  const x = useTx();
   const [pid, setPid] = useState('');
   const date = todayStr();
   useEffect(() => { if (!pid && profiles.length) setPid((profiles.find((p) => p.relation === '本人') || profiles[0]).id); }, [profiles, pid]);
@@ -53,7 +55,8 @@ export function HomePage() {
           <ErrorText msg={rep.error} />
           {d && (
             <>
-              <p className="small muted">{t('今日')} {d.ganzhi} · {(d.tags || []).join(' ')}</p>
+              <p className="small muted">{t('今日')} {d.ganzhi}{d.tags?.length ? ` · ${d.tags.join(' ')}` : ''}</p>
+              <p className="daily-plain">{x(plainDaily(d))}</p>
               <Scores s={d} />
               <p className="small" style={{ marginTop: '.75rem' }}>
                 {t('幸运色')} {d.lucky.colors.join('、')} · {t('吉方位')} {d.lucky.direction} · {t('幸运数字')} {d.lucky.numbers.join('、')} · {t('用神')} <El e={d.lucky.element} />

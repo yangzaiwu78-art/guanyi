@@ -1,7 +1,7 @@
 // 移动端核心：主题、API 客户端、全局状态、通用组件（与网页端共用引擎与客户端包）
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
-  ActivityIndicator, AppState as RNAppState, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useColorScheme,
+  ActivityIndicator, Alert, AppState as RNAppState, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View, useColorScheme,
   type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -13,9 +13,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Asset } from 'expo-asset';
 import { createNavigationContainerRef } from '@react-navigation/native';
 import { BUNDLED_BOOKS } from './books.generated';
+import { isIOS, printPdf, sharePdf } from './pdf';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createLocalBackend, setHttpTransport, xhrTransport, type BookStore, type KV } from '@yijing/core';
-import { CLICKABLE_RE, ICONS, createClient, makeT, onTx, setTxPoster, suggestQuestions, tx, txState, type Anchor, type Lang, type T } from '@yijing/client';
+import { CLICKABLE_RE, ICONS, PAGE_PLAIN, PLAIN_ASK, createClient, makeT, onTx, setTxPoster, plainFor, plainShareText, plainTerm, reportFileName, reportHtml, suggestQuestions, tx, txPeek, txState, ziweiHtml, type Anchor, type Lang, type PlainEntry, type ReportInput, type ReportReading, type T } from '@yijing/client';
 
 // ---------- 主题（与网页端同一套新中式色板） ----------
 export const palettes = {
@@ -171,11 +172,12 @@ export function Screen({ title, sub, children }: { title: string; sub?: string; 
   const top = useContext(TopInset);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: top ? ins.top : 0, paddingLeft: ins.left, paddingRight: ins.right }}>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 48 + (top ? 0 : ins.bottom) }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 48 + (top ? 0 : ins.bottom) }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode={isIOS ? 'interactive' : 'on-drag'}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', borderBottomWidth: 1, borderColor: c.line, paddingBottom: 8, marginBottom: 12 }}>
         <Text style={{ fontFamily: SERIF, fontSize: 26, fontWeight: '700', color: c.ink, letterSpacing: 2 }}>{t(title)}</Text>
         {sub ? <Text style={{ marginLeft: 10, color: c.soft, fontSize: 14 }}>{t(sub)}</Text> : null}
       </View>
+      <PageIntro title={title} />
       {children}
     </ScrollView>
     </View>
@@ -212,9 +214,9 @@ export function Btn({ title, onPress, primary, disabled, small }: { title: strin
 export function Seg<V extends string>({ value, options, onChange }: { value: V; options: [V, string][]; onChange: (v: V) => void }) {
   const { c, t } = useApp();
   return (
-    <View style={{ flexDirection: 'row', borderWidth: 1, borderColor: c.line, borderRadius: 4, overflow: 'hidden', alignSelf: 'flex-start', marginBottom: 10 }}>
+    <View style={{ flexDirection: 'row', borderWidth: 1, borderColor: c.line, borderRadius: 4, overflow: 'hidden', alignSelf: 'flex-start', maxWidth: '100%', flexWrap: 'wrap', marginBottom: 10 }}>
       {options.map(([v, l]) => (
-        <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === value }} onPress={() => onChange(v)} style={{ paddingVertical: 8, paddingHorizontal: 14, backgroundColor: v === value ? c.ink : c.paper }}>
+        <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === value }} onPress={() => onChange(v)} style={{ paddingVertical: 8, paddingHorizontal: options.length > 3 ? 9 : 14, backgroundColor: v === value ? c.ink : c.paper }}>
           <Text style={{ color: v === value ? c.paper : c.ink }}>{t(l)}</Text>
         </Pressable>
       ))}
@@ -324,6 +326,38 @@ export function Markdown({ text, onTerm, sectionAsk }: { text: string; onTerm?: 
   );
 }
 
+/** 本次已生成的 AI 解读：存 PDF 时一起放进去 */
+const doneReadings = new Map<string, ReportReading & { refId: string; kind: string; year?: number }>();
+
+/** 「存为 PDF」按钮：放在每个结果的最上面。kinds / year 用来挑选要一并放入的 AI 解读 */
+export function PdfBar({ refId, kinds, report, sel, compact }: { refId?: string; kinds?: string[]; report: Omit<ReportInput, 'date' | 'readings'> & { readings?: ReportReading[] }; sel?: number; compact?: boolean }) {
+  const { t, lang } = useApp();
+  const [busy, setBusy] = useState(false);
+  const go = async (how: 'save' | 'other') => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const date = todayStr();
+      const readings = report.readings || [...doneReadings].filter(([k, r]) => !!refId && r.refId === refId && k.endsWith(`|${lang}`) && (!kinds || kinds.includes(r.kind)) && (r.year === undefined || r.year === report.year)).map(([, r]) => r);
+      const html = report.kind === 'ziwei' ? ziweiHtml(report.result, report.year!, t, sel, { who: report.who, date, readings }) : reportHtml({ ...report, date, readings }, { t, x: (s) => txPeek(lang, s) });
+      const share = () => sharePdf(html, reportFileName(report.kind, date, report.who), t('存为 PDF'));
+      // iOS：保存 = 系统面板；Android：保存 = 系统打印界面的「另存为 PDF」
+      await ((how === 'save') === isIOS ? share() : printPdf(html));
+    } catch (e) { Alert.alert(t('没能生成 PDF'), (e as Error).message); }
+    setBusy(false);
+  };
+  if (compact) return <Btn small title={busy ? '生成中…' : '存为 PDF'} disabled={busy} onPress={() => go('save')} />;
+  return (
+    <View style={{ marginBottom: 8 }}>
+      <View style={styles.row}>
+        <Btn title={busy ? '生成中…' : '存为 PDF'} disabled={busy} onPress={() => go('save')} />
+        <Btn title={isIOS ? '打印' : '分享 PDF'} disabled={busy} onPress={() => go('other')} />
+      </View>
+      <P small soft>{t(isIOS ? '点「存为 PDF」后，在弹出的面板里往下找「存储到“文件”」；也可以直接发给家人。' : '点「存为 PDF」后，打印机一栏选「另存为 PDF」，再点保存。')}{refId ? t('下面的 AI 解读先生成好，会一起放进 PDF。') : ''}</P>
+    </View>
+  );
+}
+
 export function Reading({ kind, refId, extra, label }: { kind: string; refId: string; extra?: Record<string, unknown>; label?: string }) {
   const { c, t, ask, lang } = useApp();
   const [text, setText] = useState('');
@@ -332,13 +366,15 @@ export function Reading({ kind, refId, extra, label }: { kind: string; refId: st
   const [meta, setMeta] = useState<any>(null);
   const ab = useRef<{ abort?: () => void }>({});
   useEffect(() => { setText(''); setState('idle'); return () => ab.current.abort?.(); }, [kind, refId, lang, JSON.stringify(extra)]);
+  const key = `${refId}|${kind}|${JSON.stringify(extra || {})}|${lang}`;
   const run = async (force = false) => {
+    let full = '';
     setText(''); setErr(''); setState('loading');
     const body = { kind, ...(['bazi', 'liunian', 'daily', 'career', 'wealth', 'health', 'love', 'ziwei'].includes(kind) ? { profileId: refId } : { recordId: refId }), ...extra, force };
     try {
       await api.stream('/api/ai/reading', body, (e) => {
-        if (e.type === 'delta') setText((x) => x + (e.text || ''));
-        if (e.type === 'done') { setMeta(e); setState('done'); }
+        if (e.type === 'delta') { full += e.text || ''; setText(full); }
+        if (e.type === 'done') { setMeta(e); setState('done'); doneReadings.set(key, { refId, kind, year: extra?.year as number | undefined, label: label || 'AI 解读', text: full, model: e.model as string | undefined }); }
         if (e.type === 'error') { setErr(e.message || ''); setState('error'); }
       }, ab.current);
     } catch (e) { setErr((e as Error).message); setState('error'); }
@@ -346,9 +382,9 @@ export function Reading({ kind, refId, extra, label }: { kind: string; refId: st
   return (
     <Card>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <H style={{ marginBottom: 0 }}>{t(label || 'AI 解读')}</H>
+        <H style={{ marginBottom: 0, flex: 1, marginRight: 8 }}>{t(label || 'AI 解读')}</H>
         {state === 'idle' && <Btn primary title="生成解读" onPress={() => run()} />}
-        {state === 'done' && <Btn small title="重新生成" onPress={() => run(true)} />}
+        {state === 'done' && <View style={{ flexDirection: 'row' }}><PdfBar compact report={{ kind: 'reading', readings: [{ label: label || 'AI 解读', text, model: meta?.model }] }} /><Btn small title="重新生成" onPress={() => run(true)} /></View>}
         {state === 'loading' && <ActivityIndicator color={c.blue} />}
       </View>
       <Err msg={err} />
@@ -391,9 +427,10 @@ function ChatModal({ anchor, onClose, onAsk }: { anchor: Anchor | null; onClose:
           <View style={{ flex: 1 }}><H style={{ marginBottom: 2 }}>{anchor.label}</H>{anchor.value ? <P small soft>{String(anchor.value).slice(0, 120)}</P> : null}</View>
           <Pressable onPress={onClose} accessibilityLabel={t('关闭')} hitSlop={10}><Text style={{ fontSize: 20, color: c.soft }}>✕</Text></Pressable>
         </View>
-        <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+        <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }} onContentSizeChange={() => { if (msgs.length) scroll.current?.scrollToEnd({ animated: true }); }}>
+          <PlainCard anchor={anchor} />
           {anchor.kind !== 'book' && <BookPanel anchor={anchor} onOpen={onClose} />}
-          {!msgs.length && <View><P soft small>{t('可以直接选一个问题，或在下方输入你想问的：')}</P>{suggestQuestions(anchor).map((q) => <Btn key={q} title={q} onPress={() => send(t(q))} />)}</View>}
+          {!msgs.length && <View><P soft small>{t('可以直接选一个问题，或在下方输入你想问的：')}</P>{anchor.kind !== 'book' && <Btn title="用大白话讲讲我这个结果" onPress={() => send(t(PLAIN_ASK))} />}{suggestQuestions(anchor).map((q) => <Btn key={q} title={q} onPress={() => send(t(q))} />)}</View>}
           {msgs.map((m, i) => (
             <View key={i} style={{ marginBottom: 12, alignItems: m.role === 'user' ? 'flex-end' : 'stretch' }}>
               {m.role === 'user' ? <View style={{ backgroundColor: c.bg, borderRadius: 4, padding: 8, maxWidth: '85%' }}><P>{m.content}</P></View> : (
@@ -413,6 +450,87 @@ function ChatModal({ anchor, onClose, onAsk }: { anchor: Anchor | null; onClose:
         </View>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+/** 大白话正文：是什么、好坏怎么看、该怎么做，可用系统分享面板发给别人 */
+export function PlainBody({ e, label, value }: { e: PlainEntry; label?: string; value?: string }) {
+  const { c, t } = useApp();
+  const x = useTx();
+  const [withValue, setWithValue] = useState(false);
+  useEffect(() => setWithValue(false), [e, value]);
+  const share = async () => {
+    const own = withValue && value;
+    const message = plainShareText({ ...e, what: x(e.what), mean: x(e.mean), todo: x(e.todo) }, own ? { label, value } : {});
+    try { await Share.share({ message, title: e.term }); } catch { /* 用户取消或系统不支持 */ }
+  };
+  return (
+    <View>
+      {([['这是什么', e.what], ['好坏怎么看', e.mean], ['该怎么做', e.todo]] as const).map(([k, v]) => (
+        <View key={k} style={{ marginBottom: 8 }}>
+          <Text style={{ color: c.soft, fontSize: 13 }}>{t(k)}</Text>
+          <Text style={{ color: c.ink, fontSize: 16, lineHeight: 26 }}>{x(v)}</Text>
+        </View>
+      ))}
+      <View style={[styles.row, { gap: 10 }]}>
+        <Btn small title="分享这段解释" onPress={share} />
+        {value ? (
+          <Pressable onPress={() => setWithValue(!withValue)} accessibilityRole="checkbox" accessibilityState={{ checked: withValue }} hitSlop={8}>
+            <Text style={{ color: c.soft, fontSize: 13 }}>{withValue ? '☑' : '☐'} {t('连同我的结果一起分享')}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+/** 大白话词条的外框 */
+export function PlainBox({ term, children }: { term: string; children: React.ReactNode }) {
+  const { c, t } = useApp();
+  return (
+    <View style={{ borderWidth: 1, borderColor: c.line, borderRadius: 4, padding: 12, marginBottom: 12, backgroundColor: c.bg }}>
+      <View style={[styles.row, { marginBottom: 8 }]}>
+        <Text style={{ color: c.ink, borderWidth: 1, borderColor: c.ink, borderRadius: 4, fontSize: 12, paddingHorizontal: 5, marginRight: 8 }}>{t('大白话')}</Text>
+        <Text style={{ color: c.ink, fontFamily: SERIF, fontSize: 18, fontWeight: '700' }}>{t(term)}</Text>
+      </View>
+      {children}
+    </View>
+  );
+}
+/** 追问弹窗顶部：先用大白话讲清楚这一项 */
+function PlainCard({ anchor }: { anchor: Anchor }) {
+  const { c, t } = useApp();
+  const p = useMemo(() => plainFor(anchor), [anchor]);
+  const [cur, setCur] = useState<string | null>(null);
+  useEffect(() => setCur(null), [anchor]);
+  if (!p) return null;
+  const e = (cur && plainTerm(cur)) || p.main;
+  const chips = [p.main.term, ...p.related].filter((k) => k !== e.term);
+  return (
+    <PlainBox term={e.term}>
+      <PlainBody e={e} label={e === p.main ? anchor.label : undefined} value={e === p.main ? anchor.value : undefined} />
+      {chips.length ? (
+        <View style={[styles.row, { gap: 10, marginTop: 10 }]}>
+          <Text style={{ color: c.soft, fontSize: 13 }}>{t('这里还提到')}</Text>
+          {chips.map((k) => <Pressable key={k} onPress={() => setCur(k)} accessibilityRole="button" hitSlop={6}><Text style={{ color: c.blue, fontSize: 15, paddingVertical: 4 }}>{t(k)}</Text></Pressable>)}
+        </View>
+      ) : null}
+    </PlainBox>
+  );
+}
+/** 页面开头：这页是看什么的（点开才显示） */
+function PageIntro({ title }: { title: string }) {
+  const { c, t } = useApp();
+  const x = useTx();
+  const [open, setOpen] = useState(false);
+  const p = PAGE_PLAIN[title];
+  if (!p) return null;
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={6}>
+        <Text style={{ color: c.blue, fontSize: 14 }}>{t('第一次用？这页是看什么的')} {open ? '▾' : '▸'}</Text>
+      </Pressable>
+      {open ? <View style={{ marginTop: 6 }}><P>{x(p.what)}</P>{p.steps.map((s, i) => <P key={s} soft>{`${i + 1}. ${x(s)}`}</P>)}</View> : null}
+    </View>
   );
 }
 

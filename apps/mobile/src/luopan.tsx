@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Polygon, Text as SvgText } from 'react-native-svg';
-import { deepTraditional, luopanReading, luopanRings } from '@yijing/engine';
+import { deepTraditional, huangquanNote, luopanReading, luopanRings } from '@yijing/engine';
 import { Btn, P, SERIF, Seg, elColor, styles, useApp } from './core';
 
 const R = 290;
@@ -106,7 +106,7 @@ export function LuopanView({ deg, onChange, size = 340, background }: { deg: num
       <P small soft style={{ textAlign: 'center' }}>{t('人盘中针')}：{t('坐')}{r.renPan.sitting}{t('向')}{r.renPan.facing} · {t('天盘缝针')}：{t('坐')}{r.tianPan.sitting}{t('向')}{r.tianPan.facing}</P>
       <P small soft style={{ textAlign: 'center' }}>{r.facing.yuan}{t('龙')} · {r.facing.yang ? t('阳') : t('阴')} · {r.houseGua} · {t('向首节气')} {r.jieqi}</P>
       <P small style={{ textAlign: 'center' }}>{t('八煞')}：{t('坐')}{r.sitting.palace}{t('宫')}，{t('忌')}<Text style={{ color: c.red, fontWeight: '700' }}>{r.basha}</Text>{t('方来龙、来水、开门')}</P>
-      <P small style={{ textAlign: 'center' }}>{t('黄泉')}：{r.huangquan ? <>{r.facing.name}{t('向')}，{t('忌')}<Text style={{ color: c.red, fontWeight: '700' }}>{r.huangquan}</Text>{t('方来水、去水')}</> : t('地支向不论四路黄泉')}</P>
+      <P small style={{ textAlign: 'center' }}>{t('黄泉')}：{r.huangquan ? <>{r.facing.name}{t('向')}，<Text style={{ color: c.red, fontWeight: '700' }}>{huangquanNote(r.facing.name) || `忌${r.huangquan}方来水、去水`}</Text></> : t('地支向不论四路黄泉')}</P>
       <P small style={{ textAlign: 'center' }}>{t('穿山七十二龙')}：{t('坐山')} {r.long72.empty ? <Text style={{ color: c.red }}>{t('空位（不宜）')}</Text> : <>{r.long72.text}{r.long72.zhubao ? `（${t('丙庚珠宝，传统取用')}）` : `（${t('非丙庚旬')}）`}</>}</P>
       {full && <P small soft style={{ textAlign: 'center' }}>{t('完整盘由内向外')}：{rings.map((x) => t(x.name)).join(' · ')}{t('。红字为八煞、黄泉与七十二龙中的丙庚珠宝线。')}</P>}
       <View style={[styles.row, { justifyContent: 'center', marginTop: 6 }]}>

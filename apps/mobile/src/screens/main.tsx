@@ -3,12 +3,14 @@ import { ALL_HEXAGRAMS } from '@yijing/engine';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Accelerometer } from 'expo-sensors';
-import { Ask, Btn, Card, Choice, Err, Field, H, Hexagram, Loading, P, Reading, SERIF, Scores, Screen, Seg, api, elColor, styles, todayStr, useApp, useLoad } from '../core';
+import { Ask, Btn, Card, Choice, Err, Field, H, Hexagram, Loading, P, PdfBar, Reading, SERIF, Scores, Screen, Seg, api, elColor, styles, todayStr, useApp, useLoad, useTx } from '../core';
+import { plainDaily } from '@yijing/client';
 import { InsightCards } from '../insight';
 import { BirthCheckCard, RemedyCard } from '../precision';
 
 export function HomeScreen({ navigation }: any) {
   const { c, t, profiles } = useApp();
+  const x = useTx();
   const pid = (profiles.find((p) => p.relation === '本人') || profiles[0])?.id || '';
   const date = todayStr();
   const al = useLoad(() => api.get(`/api/almanac?date=${date}`), [date]);
@@ -31,7 +33,8 @@ export function HomeScreen({ navigation }: any) {
         <H>{t('今日运势')}</H>
         {!pid && <><P soft>{t('录入出生信息后，这里会按你的八字给出每天的运势。')}</P><Btn primary title="创建档案" onPress={() => navigation.navigate('Profiles', { create: true })} /></>}
         {d && <>
-          <P soft small>{d.ganzhi} · {(d.tags || []).join(' ')}</P>
+          <P soft small>{d.ganzhi}{d.tags?.length ? ` · ${d.tags.join(' ')}` : ''}</P>
+          <P>{x(plainDaily(d))}</P>
           <Scores s={d} />
           <View style={styles.row}><P small>{t('幸运色')} {d.lucky.colors.join('、')} · {t('吉方位')} {d.lucky.direction} · {t('幸运数字')} {d.lucky.numbers.join('、')}</P><Ask anchor={{ kind: 'daily', refId: pid, itemKey: 'daily', label: t('今日运势'), value: (d.notes || []).join('；') }} /></View>
           {d.hours?.good?.length > 0 && <P small>{t('你的吉时')}：{d.hours.good.map((h: any) => `${t(`${h.branch}时`)} ${h.range}`).join('、')}{d.hours.avoid?.length ? `；${t('宜避')}：${d.hours.avoid.map((h: any) => `${t(`${h.branch}时`)} ${h.range}`).join('、')}` : ''}</P>}
@@ -64,6 +67,7 @@ export function BaziScreen() {
         return <>
           <P soft small>{t('公历')} {ch.solar.text}{ch.trueSolar ? ` · ${t('真太阳时')} ${ch.trueSolar.text}` : ''}{'\n'}{t('农历')} {ch.lunar.text} · {ch.gender === 'male' ? t('乾造') : t('坤造')}</P>
           <Btn primary title="就这张命盘自由提问" onPress={() => ask(A('free', '整张命盘', `${ch.pillars.map((p: any) => p.name).join(' ')}，日主${ch.dayMaster.name}${ch.dayMaster.element}，${an.strength.level}`, an.yongshen.summary, year))} />
+          <PdfBar refId={pid} kinds={['bazi', 'liunian', 'career', 'wealth', 'love', 'health']} report={{ kind: 'bazi', result: data, insight: data.insight, year, who: profiles.find((p) => p.id === pid)?.name }} />
           <Card style={{ paddingHorizontal: 4 }}>
             <View style={{ flexDirection: 'row' }}>
               {ch.pillars.map((p: any) => (
@@ -75,7 +79,7 @@ export function BaziScreen() {
                   {pro === 'pro' && p.hidden.map((h: any) => <Text key={h.name} style={{ fontSize: 12, color: c.soft }}><Text style={{ color: elColor(c, h.element) }}>{h.name}</Text>{h.tenGod}</Text>)}
                   <Text style={{ fontSize: 12, color: c.soft, marginTop: 4 }}>{p.nayin}</Text>
                   {pro === 'pro' && <Text style={{ fontSize: 12, color: c.soft }}>{p.stage}</Text>}
-                  {pro === 'pro' && p.shensha.map((s: string) => <Text key={s} style={{ fontSize: 11, color: c.blue }} onPress={() => undefined}>{s}</Text>)}
+                  {pro === 'pro' && p.shensha.map((s: string) => <Text key={s} style={{ fontSize: 12, lineHeight: 20, color: c.blue }} accessibilityRole="button" onPress={() => ask(A(`shensha:${p.key}:${s}`, s, `${p.label}${p.name}`))}>{s}</Text>)}
                 </View>
               ))}
             </View>
@@ -133,6 +137,20 @@ export function BaziScreen() {
             <Scores s={ln} />
             {ln.notes.map((n: string) => <P key={n} small>· {n}</P>)}
           </Card>
+          {data.liuyue?.length > 0 && (
+            <Card>
+              <H>{t('流月')}</H>
+              {data.liuyue.map((m: any) => (
+                <View key={m.month} style={[styles.row, { borderTopWidth: 0.5, borderColor: c.line, paddingVertical: 4 }]}>
+                  <Text style={{ width: 44, fontFamily: SERIF, color: c.ink }}>{m.ganzhi}</Text>
+                  <Text style={{ width: 62, fontSize: 12, color: c.soft }}>{m.startDate.slice(5)} {t('起')}</Text>
+                  <Text style={{ width: 32, color: m.overall < 58 ? c.red : c.ink }}>{m.overall}</Text>
+                  <Text style={{ flex: 1, fontSize: 12, color: c.soft }}>{m.tags.map((s: string) => t(s)).join(' ')}</Text>
+                  <Ask anchor={A(`liuyue:${ln.year}:${m.month}`, `${ln.year}年${m.label}（${m.ganzhi}）`, `综合${m.overall}，事业${m.career}，财运${m.wealth}，感情${m.love}，健康${m.health}`, m.notes.join('；'), ln.year)} />
+                </View>
+              ))}
+            </Card>
+          )}
           <InsightCards insight={data.insight} mk={(k, label, value, basis) => A(k, label, value, basis, year)} title={`${year}年吉凶一览`} />
           <RemedyCard r={data.remedy} pid={pid} />
           <BirthCheckCard pid={pid} />
@@ -208,6 +226,7 @@ export function DivineResultScreen({ route, navigation }: any) {
   return (
     <Screen title="卦象" sub={data.kind === 'liuyao' ? '六爻' : '梅花易数'}>
       {!!data.input?.question && <P soft>{t('所问')}：{data.input.question}</P>}
+      <PdfBar refId={id} report={{ kind: data.kind, result: r, insight: data.insight, input: data.input }} />
       <Card>
         <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
           <View style={{ alignItems: 'center' }}><Hexagram lines={r.main.lines} moving={data.kind === 'liuyao' ? r.movingPositions : [r.movingLine]} /><View style={styles.row}><Text style={{ fontFamily: SERIF, color: c.ink }}>{r.main.fullName}</Text><Ask anchor={A('main', `本卦${r.main.fullName}`, r.main.judgment)} /></View></View>
@@ -229,7 +248,7 @@ export function DivineResultScreen({ route, navigation }: any) {
             <View key={l.position} style={[styles.row, { borderBottomWidth: 1, borderColor: c.line, paddingVertical: 6 }]}>
               <Text style={{ width: 40, color: c.soft, fontSize: 13 }}>{l.liushen}</Text>
               <Text style={{ width: 70, color: c.ink }}>{l.liuqin}{l.ganzhi}</Text>
-              <Text style={{ width: 44, color: l.moving ? c.red : c.ink }}>{l.yang ? '▅▅▅' : '▅ ▅'}{l.moving ? (l.yang ? '○' : '×') : ''}</Text>
+              <Text style={{ width: 62, color: l.moving ? c.red : c.ink }}>{l.yang ? '▅▅▅' : '▅ ▅'}{l.moving ? (l.yang ? '○' : '×') : ''}</Text>
               <Text style={{ width: 24, color: c.ink }}>{l.shi ? t('世') : l.ying ? t('应') : ''}</Text>
               <Text style={{ flex: 1, color: c.soft, fontSize: 12 }}>{l.changed ? `→${l.changed.ganzhi}（${l.changed.relation}）` : ''}{l.kong ? ` ${t('空')}` : ''}</Text>
               <Ask anchor={A(`line:${l.position}`, `第${l.position}爻 ${l.liuqin}${l.ganzhi}`, `${l.liushen}${l.moving ? '，发动' : ''}`, `月建${l.monthRelation}，日辰${l.dayRelation}，${l.strength}`)} />
@@ -261,6 +280,7 @@ export function AlmanacScreen() {
   const shift = (n: number) => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + n); setDate(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); };
   const [ev, setEv] = useState('嫁娶');
   const [zr, setZr] = useState<any>(null);
+  const [zrEv, setZrEv] = useState('');
   const a = day.data;
   return (
     <Screen title="黄历" sub="宜忌 · 择日">
@@ -281,8 +301,12 @@ export function AlmanacScreen() {
       </Card>}
       <H>{t('择日')}</H>
       <Choice label="事项" value={ev} options={(config?.zeriEvents || []).map((x: string) => ({ v: x, l: t(x) }))} onChange={setEv} />
-      <Btn primary title="查找未来 90 天吉日" onPress={async () => setZr(await api.post('/api/zeri', { event: ev, from: todayStr(), days: 90, profileIds: profiles.slice(0, 2).map((p) => p.id) }))} />
-      {zr?.days.map((d: any) => <Pressable key={d.date} onPress={() => setDate(d.date)}><P small>{d.date} {d.lunar} {d.dayGz} · {d.reasons.join('；')}</P></Pressable>)}
+      <Btn primary title="查找未来 90 天吉日" onPress={async () => { setZr(await api.post('/api/zeri', { event: ev, from: todayStr(), days: 90, profileIds: profiles.slice(0, 2).map((p) => p.id) })); setZrEv(ev); }} />
+      {zr?.days.length > 0 && <PdfBar report={{ kind: 'zeri', result: zr, input: { event: zrEv } }} />}
+      {zr?.days.map((d: any) => <Pressable key={d.date} accessibilityRole="button" onPress={() => setDate(d.date)} style={{ borderTopWidth: 1, borderColor: c.line, paddingVertical: 8 }}>
+          <P style={{ fontWeight: '700' }}>{d.date}　<Text style={{ fontWeight: '400', color: c.soft, fontSize: 13 }}>{d.lunar} · {d.dayGz}</Text></P>
+          <P small soft>{d.reasons.join('；')}</P>
+        </Pressable>)}
     </Screen>
   );
 }

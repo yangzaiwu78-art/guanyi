@@ -1,7 +1,7 @@
 // 风水罗盘：九层盘面（先天、后天洛书、八方、地盘正针、三元龙、人盘中针、天盘缝针、二十四节气、周天度数）
 // 支持拖动转盘、键盘与按钮微调、手机罗盘、放大刻度、兼向与空亡判断
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { deepTraditional, luopanReading, luopanRings, MOUNTAINS, type LuopanRing } from '@yijing/engine';
+import { deepTraditional, huangquanNote, luopanReading, luopanRings, MOUNTAINS, type LuopanRing } from '@yijing/engine';
 import { useApp } from './lib';
 import { ArCompass, prepareSensors } from './arcompass';
 import { useWebHeading } from './heading';
@@ -254,7 +254,7 @@ export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) =
             <tr><th>{t('坐')}</th><td>{t(r.sitting.direction)} · {r.sitting.palace}{t('宫')} · {r.sitting.yuan}{t('龙')} · {r.sitting.yang ? t('阳') : t('阴')} · <span style={{ color: EL_VAR[r.sitting.element] }}>{r.sitting.element}</span></td></tr>
             <tr><th>{t('宅卦')}</th><td>{r.houseGua} · {t('向首节气')} {r.jieqi}</td></tr>
             <tr><th>{t('八煞')}</th><td>{t('坐')}{r.sitting.palace}{t('宫')}，{t('忌')}<b className="lp-warn">{r.basha}</b>{t('方来龙、来水、开门')}</td></tr>
-            <tr><th>{t('黄泉')}</th><td>{r.huangquan ? <>{r.facing.name}{t('向')}，{t('忌')}<b className="lp-warn">{r.huangquan}</b>{t('方来水、去水')}</> : <span className="muted">{t('地支向不论四路黄泉')}</span>}</td></tr>
+            <tr><th>{t('黄泉')}</th><td>{r.huangquan ? <>{r.facing.name}{t('向')}，<b className="lp-warn">{huangquanNote(r.facing.name) || `忌${r.huangquan}方来水、去水`}</b></> : <span className="muted">{t('地支向不论四路黄泉')}</span>}</td></tr>
             <tr><th>{t('穿山七十二龙')}</th><td>{t('坐山')} {r.long72.empty ? <span className="lp-warn">{t('空位（不宜）')}</span> : <>{r.long72.text}{r.long72.zhubao ? <span className="muted">（{t('丙庚珠宝，传统取用')}）</span> : <span className="muted">（{t('非丙庚旬')}）</span>}</>}</td></tr>
           </tbody>
         </table>
