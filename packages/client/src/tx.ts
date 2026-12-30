@@ -43,3 +43,8 @@ export function tx(lang: Lang, s: string | undefined | null): string {
   if (!pending.has(s)) { pending.add(s); if (!timer) timer = setTimeout(flush, 40); }
   return s;
 }
+
+/** 同 tx，但英文只取已有译文，不会触发新的翻译请求（导出 PDF 时用） */
+export function txPeek(lang: Lang, s: string): string {
+  return lang === 'zh-Hant' ? toTraditional(s) : lang === 'en' ? cache.get(s) ?? s : s;
+}

@@ -22,7 +22,6 @@ export const PROVIDER_PRESETS: { key: string; name: string; kind: ProviderKind; 
   { key: 'moonshot', name: '月之暗面（Kimi）', kind: 'openai', baseUrl: 'https://api.moonshot.cn/v1', cnAllowed: true },
   { key: 'zhipu', name: '智谱（GLM）', kind: 'openai', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', cnAllowed: true },
   { key: 'openrouter', name: 'OpenRouter', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', cnAllowed: false },
-  { key: 'meta-muse', name: 'Meta Muse（Model API）', kind: 'openai', baseUrl: 'https://api.meta.ai/v1', cnAllowed: false, note: '填 dev.meta.ai 申请的 Model API Key；模型可选 muse-spark-1.3 / muse-wonder-1.0' },
   { key: 'custom', name: '自定义 OpenAI 兼容', kind: 'openai', baseUrl: '', cnAllowed: false, note: '填写兼容 /chat/completions 的接口地址' },
   { key: 'mock', name: '离线模板（无需 Key，用于测试）', kind: 'mock', baseUrl: '', cnAllowed: true },
 ];
@@ -152,7 +151,7 @@ export async function* streamChat(p: ProviderCfg, r: ChatRequest): AsyncGenerato
 
 /** 拉取模型列表 */
 export async function listModels(p: ProviderCfg): Promise<ModelInfo[]> {
-  const visionGuess = (id: string) => /(vision|vl|4o|gpt-4\.1|gpt-5|gpt-6|claude|gemini|muse|omni|qwen-vl|doubao.*vision|glm-4v|kimi.*vision)/i.test(id);
+  const visionGuess = (id: string) => /(vision|vl|4o|gpt-4\.1|gpt-5|gpt-6|claude|gemini|omni|qwen-vl|doubao.*vision|glm-4v|kimi.*vision)/i.test(id);
   if (p.kind === 'mock') return mockModels();
   if (p.kind === 'openai') {
     const j: any = await getJson(`${trimSlash(p.baseUrl)}/models`, { Authorization: `Bearer ${p.apiKey}` }, p.name);

@@ -747,7 +747,8 @@ export function yinzhaiReq(dal: Dal, body: any): NewRecord {
   const waterFromDeg = opt(body.waterFromDeg) ?? fromPhoto('waterFrom');
   const photoSha = (Array.isArray(body.photoSha) ? body.photoSha : []).slice(0, 10).map((x: any) => ({ type: need(String(x?.type || '').trim(), '形煞类型不能为空').slice(0, 20), detail: String(x?.detail || '').slice(0, 160), slot: YIN_SLOT_KEYS.has(String(x?.slot)) ? String(x.slot) : undefined, deg: optDeg(x?.deg) }));
   const r = yinzhai({ facingDeg, waterExitDeg, waterFromDeg, year, forms, deceasedBirthYear, photos: photos.map((p) => ({ slot: p.slot, deg: p.deg })), photoSha });
-  const result = { ...r, notes: String(body.notes || '').slice(0, 500), name: String(body.name || '').slice(0, 30), deceasedBirthYear, photos, photoSha };
+  const descendantYears = (Array.isArray(body.descendantYears) ? body.descendantYears : []).map(Number).filter((y: number) => Number.isInteger(y) && y >= 1900 && y <= 2100).slice(0, 6);
+  const result = { ...r, notes: String(body.notes || '').slice(0, 500), name: String(body.name || '').slice(0, 30), deceasedBirthYear, descendantYears, photos, photoSha };
   return { kind: 'yinzhai', title: body.name ? `${String(body.name).slice(0, 20)} 坐${r.sitting.name}向${r.facing.name}` : `阴宅 坐${r.sitting.name}向${r.facing.name}`, input: { facingDeg, year, waterExitDeg, waterFromDeg }, result, profileId: body.profileId };
 }
 export const yinForms = () => YIN_FORMS;

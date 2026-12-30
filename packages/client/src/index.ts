@@ -5,3 +5,6 @@ export * from './tx';
 export * from './ics';
 export * from './places';
 export * from './icons';
+export * from './plain';
+export * from './report';
+export * from './ziwei-html';
