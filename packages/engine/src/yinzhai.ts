@@ -37,7 +37,7 @@ const STAGE_NOTE: Record<string, { tone: '吉' | '凶' | '平'; come: string; go
   胎: { tone: '平', come: '胎方来水，主不稳', go: '水出胎方，可用' },
   养: { tone: '平', come: '养方来水，主平和', go: '' },
 };
-/** 八路黄泉：向上忌某方来去水（庚丁坤上是黄泉，乙丙须防巽水先，甲癸向中忧见艮，辛壬水路怕当乾） */
+/** 八路黄泉：向上与某方来去水的关系（庚丁坤上是黄泉，乙丙须防巽水先，甲癸向中忧见艮，辛壬水路怕当乾） */
 const HUANGQUAN: Record<string, string> = { 庚: '坤', 丁: '坤', 乙: '巽', 丙: '巽', 甲: '艮', 癸: '艮', 辛: '乾', 壬: '乾' };
 /** 年家三煞（以年支三合论）：申子辰年煞南，寅午戌年煞北，巳酉丑年煞东，亥卯未年煞西 */
 const SANSHA: Record<string, { dir: string; mountains: string[] }> = {
@@ -45,6 +45,49 @@ const SANSHA: Record<string, { dir: string; mountains: string[] }> = {
   金: { dir: '东方', mountains: ['寅', '甲', '卯', '乙', '辰'] }, 木: { dir: '西方', mountains: ['申', '庚', '酉', '辛', '戌'] },
 };
 const BRANCH_SANHE: Record<string, '水' | '火' | '金' | '木'> = { 申: '水', 子: '水', 辰: '水', 寅: '火', 午: '火', 戌: '火', 巳: '金', 酉: '金', 丑: '金', 亥: '木', 卯: '木', 未: '木' };
+
+/** 水出四维（乾坤艮巽）：是各局的绝位，《地理五诀》以此立墓向、养向 */
+const JUE_JU: Record<string, '水' | '火' | '金' | '木'> = { 巽: '水', 乾: '火', 艮: '金', 坤: '木' };
+/** 由水口定局：四库、四维有正局，其余按双山五行参考 */
+export const juOfExit = (m: string) => KU_JU[m]?.ju || JUE_JU[m] || SHUANG_ELEMENT[m];
+
+/**
+ * 《地理五诀》立向：水出四库（乙辰、辛戌、癸丑、丁未）可立正生、正旺、自生、自旺四向；
+ * 水出四维（乾坤艮巽）可立正墓、正养两向。其余不在此列。
+ */
+export function xiangOf(facingM: string, exitM: string): { name: string; good: boolean; text: string } {
+  const ju = juOfExit(exitM);
+  const st = stageRing(ju)[facingM];
+  const table: Record<string, [string, string]> | undefined = KU_JU[exitM] ? {
+    长生: ['正生向', '右水倒左，水出墓库，合「旺去迎生」，主人丁旺、福寿长'],
+    帝旺: ['正旺向', '左水倒右，水出墓库，合「生来会旺」，主财丁两旺'],
+    绝: ['自生向', '右水倒左，借库消水，绝处逢生，可用'],
+    死: ['自旺向', '左水倒右，借库消水，向上自成旺位，可用'],
+  } : JUE_JU[exitM] ? {
+    墓: ['正墓向', '左水倒右，水归绝位而出，合「两水夹出」，主发富贵'],
+    养: ['正养向', '右水倒左，水归绝位而出，合「贵人禄马上御街」，主丁财功名'],
+  } : undefined;
+  const hit = table?.[st];
+  if (hit) return { name: hit[0], good: true, text: hit[1] };
+  return { name: `向在${st}位`, good: false, text: table ? `水出${exitM}时，此向（${st}位）不在《地理五诀》所列的吉向之内，宜请专业人士复核或调向` : `水口在${exitM}，不在四库、四维，没有对应的正局，只能按双山五行作${ju}局参考` };
+}
+
+/**
+ * 黄泉（《地理五诀》）：甲庚丙壬向，该方来水为救贫、去水为杀人；乙辛丁癸向，该方去水为救贫、来水为杀人。
+ * 返回 undefined 表示与黄泉无关。
+ */
+export function huangquanOf(facingM: string, waterM: string, dir: 'come' | 'go') {
+  if (HUANGQUAN[facingM] !== waterM) return undefined;
+  const good = '甲庚丙壬'.includes(facingM) ? dir === 'come' : dir === 'go';
+  return { good, name: good ? '救贫黄泉' : '杀人黄泉', text: `${facingM}向，水${dir === 'come' ? '从' : '往'}${waterM}方${dir === 'come' ? '来' : '去'}，为${good ? '救贫黄泉，主吉' : '杀人黄泉，大凶'}` };
+}
+
+const HQ_BASIS = '《地理五诀》：甲庚丙壬向，乾坤艮巽临官水来为救贫、流去为杀人；乙辛丁癸向，水出绝位为救贫、流来为杀人';
+/** 黄泉一句话：此向在哪一方，喜来还是喜去 */
+export function huangquanNote(facingM: string) {
+  const h = HUANGQUAN[facingM];
+  return h ? ('甲庚丙壬'.includes(facingM) ? `${h}方宜来水，忌去水` : `${h}方宜去水，忌来水`) : '';
+}
 
 /** 局的十二长生排在二十四山上（双山同宫，阳局顺行） */
 export function stageRing(ju: '水' | '火' | '金' | '木') {
@@ -66,7 +109,6 @@ export const SIDA_SHUIKOU: { ju: '水' | '火' | '金' | '木'; exit: string; mo
   { ju: '金', exit: '癸丑', mountains: ['癸', '丑'], changsheng: '巽巳' },
   { ju: '木', exit: '丁未', mountains: ['丁', '未'], changsheng: '乾亥' },
 ];
-const GOOD_FACING = ['长生', '帝旺', '墓', '养', '临官', '冠带'];
 const MOUNTAIN_PALACE: Record<string, string> = { 壬: '坎', 子: '坎', 癸: '坎', 丑: '艮', 艮: '艮', 寅: '艮', 甲: '震', 卯: '震', 乙: '震', 辰: '巽', 巽: '巽', 巳: '巽', 丙: '离', 午: '离', 丁: '离', 未: '坤', 坤: '坤', 申: '坤', 庚: '兑', 酉: '兑', 辛: '兑', 戌: '乾', 乾: '乾', 亥: '乾' };
 const PALACE_DIR_ZH: Record<string, string> = { 坎: '北', 艮: '东北', 震: '东', 巽: '东南', 离: '南', 坤: '西南', 兑: '西', 乾: '西北' };
 
@@ -84,18 +126,91 @@ export function shanshui(facingDeg: number) {
     { key: 'baihu', label: '白虎（右）', ...at(facingDeg + 90), note: '面朝向首时的右手边，宜低顺驯伏，忌昂头高压' },
   ];
   const pair = SHUANGSHAN.find((p) => p.includes(facing.name))!;
-  const options = SIDA_SHUIKOU.map((s) => {
+  const SI_JUE: typeof SIDA_SHUIKOU = [['水', '巽'], ['火', '乾'], ['金', '艮'], ['木', '坤']].map(([ju, m]) => ({ ju: ju as '水', exit: m, mountains: [m, m], changsheng: SIDA_SHUIKOU.find((q) => q.ju === ju)!.changsheng }));
+  // 四库水口全部列出；四维水口只在此向合用时列出
+  const options = [...SIDA_SHUIKOU, ...SI_JUE.filter((s) => xiangOf(facing.name, s.exit).good)].map((s) => {
     const ring = stageRing(s.ju);
     const stage = ring[facing.name];
-    const good = GOOD_FACING.includes(stage);
+    const xiang = xiangOf(facing.name, s.mountains[0]);
+    const good = xiang.good;
     const comeFrom = Object.keys(ring).filter((m) => ['长生', '冠带', '临官', '帝旺'].includes(ring[m]));
-    return { ...s, stage, good, comeFrom, exitDirection: PALACE_DIR_ZH[MOUNTAIN_PALACE[s.mountains[1]]] };
+    return { ...s, stage, good, xiangName: xiang.name, comeFrom, exitDirection: PALACE_DIR_ZH[MOUNTAIN_PALACE[s.mountains[1]]] };
   });
   return {
     facing, sitting, positions, facingElement: SHUANG_ELEMENT[facing.name], shuangshan: pair.join(''), options,
     suggested: options.filter((o) => o.good).map((o) => o.exit),
-    basis: '三合水法：水出辰戌丑未四库定局，向宜立在生、旺、墓、养、官、带位，来水宜自生、旺、官、带方，去水宜出衰、病、死、墓、绝方',
+    basis: '《地理五诀》：水出乙辛丁癸四库，可立正生、正旺、自生、自旺向；水出乾坤艮巽四维，可立正墓、正养向。来水宜自生、旺、官、带方，去水宜出衰、病、死、墓、绝方',
   };
+}
+
+/** 八煞（坎龙坤兔震山猴，巽鸡乾马兑蛇头，艮虎离猪为煞曜）：坐宫 → 忌来龙来水之支 */
+const BASHA: Record<string, string> = { 坎: '辰', 坤: '卯', 震: '申', 巽: '酉', 乾: '午', 兑: '巳', 艮: '寅', 离: '亥' };
+const COME_GOOD = ['长生', '冠带', '临官', '帝旺'];
+const GO_GOOD = ['衰', '病', '死', '墓', '绝'];
+const relSide = (rel: number) => (rel < 10 || rel > 350 ? 'front' : rel > 160 && rel < 200 ? 'back' : rel < 180 ? 'right' : 'left');
+const SIDE_ZH: Record<string, string> = { front: '前方', back: '后方', right: '右边（白虎）', left: '左边（青龙）' };
+
+/**
+ * 逐山水法：以实测水口（无则取此向最合的水口）定局，列出二十四山各在十二长生哪一位、
+ * 作来水与去水的吉凶，并判断左水倒右或右水倒左、杨公向名、八煞黄泉、收水出煞。
+ */
+export function shuifa(facingDeg: number, exitM?: string, fromM?: string) {
+  const ss = shanshui(facingDeg);
+  const facing = ss.facing, sitting = ss.sitting;
+  const best = ss.options.find((o) => o.good) || ss.options[0];
+  const ex = exitM || best.mountains[0];
+  const ju = juOfExit(ex);
+  const basedOn = exitM ? `实测水口 ${exitM}` : `未测水口，按此向最合的 ${best.exit} 水口（${best.ju}局）推算`;
+  const ring = stageRing(ju);
+  const hq = HUANGQUAN[facing.name];
+  const basha = BASHA[sitting.palace];
+  const mDeg = (m: string) => MOUNTAINS.indexOf(m) * 15;
+  const rows = MOUNTAINS.map((m) => {
+    const st = ring[m];
+    const rel = mod(mDeg(m) - facingDeg, 360);
+    const flags: string[] = [];
+    if (m === facing.name) flags.push('向');
+    if (m === sitting.name) flags.push('坐');
+    if (exitM && m === exitM) flags.push('水口');
+    if (fromM && m === fromM) flags.push('来水');
+    if (m === hq) flags.push('黄泉');
+    if (m === basha) flags.push('八煞');
+    const come = COME_GOOD.includes(st) ? '吉' : ['病', '死', '绝'].includes(st) ? '凶' : '平';
+    const go = GO_GOOD.includes(st) ? '吉' : COME_GOOD.includes(st) ? '凶' : '平';
+    return { mountain: m, deg: mDeg(m), stage: st, side: SIDE_ZH[relSide(rel)], come: come as '吉' | '凶' | '平', go: go as '吉' | '凶' | '平', comeText: STAGE_NOTE[st].come, goText: STAGE_NOTE[st].go || (go === '凶' ? '水破此方不宜' : '可用'), flags };
+  });
+  const checks: { tone: '吉' | '凶' | '平'; label: string; text: string }[] = [];
+  // 左右水
+  let flow: { name: string; tone: '吉' | '凶' | '平'; text: string } | undefined;
+  const exitDeg = mDeg(ex);
+  const exitSide = relSide(mod(exitDeg - facingDeg, 360));
+  if (exitSide === 'front') flow = { name: '水口正对向首', tone: '凶', text: '去水在正前方直出，一览无余，主财难聚，宜有案山或树木遮挡' };
+  else if (exitSide === 'back') flow = { name: '去水在坐后', tone: '凶', text: '水从穴后流出，主退败，宜复核水口方位' };
+  else flow = exitSide === 'right' ? { name: '左水倒右', tone: '平', text: '水自左边（青龙）流过明堂，从右边（白虎）流出' } : { name: '右水倒左', tone: '平', text: '水自右边（白虎）流过明堂，从左边（青龙）流出' };
+  if (fromM) {
+    const fs = relSide(mod(mDeg(fromM) - facingDeg, 360));
+    if (fs === exitSide && fs !== 'front') checks.push({ tone: '凶', label: '水不过堂', text: `来水（${fromM}）与水口同在${SIDE_ZH[fs]}，水不经明堂，难以收用` });
+    else if (fs === 'back') checks.push({ tone: '凶', label: '水从后来', text: `来水自坐后（${fromM}）而来，主冲背，宜有靠山阻隔` });
+    else if (fs === 'front') checks.push({ tone: '吉', label: '朝水', text: `来水自向前（${fromM}）朝来，主进财` });
+    else checks.push({ tone: '吉', label: '水过明堂', text: `来水自${SIDE_ZH[fs]}来，经明堂从${SIDE_ZH[exitSide]}出，来去分明` });
+  }
+  // 向名（《地理五诀》）
+  const xq = xiangOf(facing.name, ex);
+  const xiang = { name: xq.name, tone: (xq.good ? '吉' : ['病', '沐浴', '胎'].includes(ring[facing.name]) ? '凶' : '平') as '吉' | '凶' | '平', text: xq.text };
+  // 黄泉八煞
+  if (hq) {
+    const hits = [fromM ? huangquanOf(facing.name, fromM, 'come') : undefined, exitM ? huangquanOf(facing.name, exitM, 'go') : undefined].filter(Boolean) as { good: boolean; name: string; text: string }[];
+    for (const h of hits) checks.push({ tone: h.good ? '吉' : '凶', label: h.name, text: h.text });
+    if (!hits.length) checks.push({ tone: '平', label: '黄泉', text: huangquanNote(facing.name) });
+  }
+  if (fromM === basha) checks.push({ tone: '凶', label: '八煞', text: `坐${sitting.palace}宫，${basha}方为八煞，来水犯之主凶` });
+  else checks.push({ tone: '平', label: '八煞', text: `坐${sitting.palace}宫，八煞在${basha}，此方忌来龙、来水、开路` });
+  // 收水出煞
+  const exitSt = ring[ex];
+  const chu = GO_GOOD.includes(exitSt);
+  const shou = fromM ? COME_GOOD.includes(ring[fromM]) : undefined;
+  const conclusion = `${chu ? '出煞合法' : '出煞不合'}（去水在${exitSt}）${shou === undefined ? '，来水未测' : shou ? `，收水合法（来水在${ring[fromM!]}）` : `，收水不合（来水在${ring[fromM!]}）`}`;
+  return { ju, basedOn, ring, rows, flow, xiang, checks, conclusion, conclusionTone: (chu && shou !== false ? '吉' : !chu && shou === false ? '凶' : '平') as '吉' | '凶' | '平', huangquan: hq, basha };
 }
 
 /** 形峦核对项（五诀：龙、穴、砂、水、向） */
@@ -166,15 +281,17 @@ export function yinzhai(inp: YinzhaiInput) {
       steps.push({ step: '水口定局', result: `水出${k.label}，为${ju}局`, basis: '四大水口：水出乙辰为水局，辛戌为火局，癸丑为金局，丁未为木局' });
       findings.push({ tone: '吉', aspect: '水口', text: `去水出${k.label}墓库，四大局之正水口，收水合法。`, basis: '《地理五诀》以四大水口定局' });
     } else {
-      ju = SHUANG_ELEMENT[exit.name];
-      steps.push({ step: '水口定局', result: `水出${exit.name}（不在四库），暂按双山五行作${ju}局参考`, basis: '水口不在辰戌丑未四库，三合派视为不正之水口' });
-      findings.push({ tone: '平', aspect: '水口', text: `去水出${exit.name}，不在四大墓库，宜细察水口是否另有关锁，或调整立向。`, basis: '四大水口定局' });
+      ju = juOfExit(exit.name);
+      const jue = !!JUE_JU[exit.name];
+      steps.push({ step: '水口定局', result: jue ? `水出${exit.name}，为${ju}局绝位` : `水出${exit.name}（不在四库、四维），暂按双山五行作${ju}局参考`, basis: jue ? '《地理五诀》：水出乾坤艮巽四绝位，可立墓向、养向' : '水口不在四库、四维，三合派视为不正之水口' });
+      if (jue) findings.push({ tone: '吉', aspect: '水口', text: `去水出${exit.name}，为${ju}局绝位，立墓向、养向时合用。`, basis: '《地理五诀》' });
+      else findings.push({ tone: '平', aspect: '水口', text: `去水出${exit.name}，不在四库、四维，宜细察水口是否另有关锁，或调整立向。`, basis: '四大水口定局' });
     }
     ring = stageRing(ju);
     const fs = ring[facing.name];
-    const goodFacing = ['长生', '帝旺', '墓', '养', '临官', '冠带'].includes(fs);
+    const xq = xiangOf(facing.name, exit.name);
     steps.push({ step: '向上论长生', result: `以${ju}局论，向在${fs}位`, basis: `${ju}局长生在${CHANGSHENG[ju]}，双山同宫顺排十二长生` });
-    findings.push({ tone: goodFacing ? '吉' : ['死', '绝', '病'].includes(fs) ? '凶' : '平', aspect: '向与局', text: goodFacing ? `向在${fs}位，与水口配合有情。` : `向在${fs}位，与水口不甚相合，宜请专业人士按十二水法复核或调向。`, basis: '三合水法：向宜立生、旺、墓、养等吉位，避死绝' });
+    findings.push({ tone: xq.good ? '吉' : ['病', '沐浴', '胎'].includes(fs) ? '凶' : '平', aspect: '向与局', text: xq.good ? `${xq.name}：${xq.text}。` : `${xq.text}。`, basis: '《地理五诀》：四库水口立正生、正旺、自生、自旺向；四维水口立正墓、正养向' });
     const es = ring[exit.name];
     const goNote = STAGE_NOTE[es]?.go;
     if (goNote) findings.push({ tone: ['墓', '绝', '病', '死', '衰', '胎'].includes(es) ? '吉' : '凶', aspect: '去水', text: `去水在${es}方：${goNote}。`, basis: '水宜去衰、病、死、墓、绝方，忌冲破生、旺、官、带' });
@@ -186,11 +303,12 @@ export function yinzhai(inp: YinzhaiInput) {
       const n = STAGE_NOTE[st];
       findings.push({ tone: n.tone, aspect: '来水', text: `来水自${from.name}方（${st}）：${n.come}。`, basis: '水宜从生、旺、官、带方来' });
     } else findings.push({ tone: '平', aspect: '来水', text: `来水自${from.name}方。补充水口方位后可按十二长生判断来水吉凶。`, basis: '十二长生水法需先定局' });
-    const hq = HUANGQUAN[facing.name];
-    if (hq && from.name === hq) findings.push({ tone: '凶', aspect: '黄泉', text: `${facing.name}向见${hq}方来水，犯八路黄泉。`, basis: '庚丁坤上是黄泉，乙丙须防巽水先，甲癸向中忧见艮，辛壬水路怕当乾' });
+    const hc = huangquanOf(facing.name, from.name, 'come');
+    if (hc) findings.push({ tone: hc.good ? '吉' : '凶', aspect: '黄泉', text: `${hc.text}。`, basis: HQ_BASIS });
   }
-  const hq = HUANGQUAN[facing.name];
-  if (hq) findings.push({ tone: '平', aspect: '黄泉', text: `${facing.name}向须防${hq}方来去水（八路黄泉），${hq}方宜高不宜低、不宜有水路。`, basis: '八路黄泉诀' });
+  const hg = exit ? huangquanOf(facing.name, exit.name, 'go') : undefined;
+  if (hg) findings.push({ tone: hg.good ? '吉' : '凶', aspect: '黄泉', text: `${hg.text}。`, basis: HQ_BASIS });
+  if (HUANGQUAN[facing.name]) findings.push({ tone: '平', aspect: '黄泉', text: `${facing.name}向，${huangquanNote(facing.name)}。`, basis: HQ_BASIS });
 
   // 玄空飞星：阴宅看山星主丁、向星主财
   const period = periodOf(year);

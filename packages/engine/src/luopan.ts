@@ -64,7 +64,7 @@ export function luopanRings(full = false): LuopanRing[] {
   const extra: LuopanRing[] = [
     { key: 'basha', name: '八煞（坐山忌方）', inner: 0, outer: 0, divisions: eightDiv, labels: HOUTIAN.map(([n, a]) => ({ text: BASHA[n], sub: n, angle: a })) },
     { key: 'shuangshan', name: '双山五行（三合）', inner: 0, outer: 0, divisions: range(12, 30, 337.5), labels: SHUANGSHAN.map(([p, el], k) => ({ text: el, sub: p, angle: mod(352.5 + k * 30, 360), element: el })) },
-    { key: 'huangquan', name: '黄泉（向上忌水）', inner: 0, outer: 0, divisions: mDiv, labels: MOUNTAINS.map((m, i) => ({ text: HUANGQUAN[m] || '', sub: m, angle: i * 15 })).filter((l) => l.text) },
+    { key: 'huangquan', name: '黄泉（向上看水）', inner: 0, outer: 0, divisions: mDiv, labels: MOUNTAINS.map((m, i) => ({ text: HUANGQUAN[m] || '', sub: m, angle: i * 15 })).filter((l) => l.text) },
     { key: 'long72', name: '穿山七十二龙', inner: 0, outer: 0, divisions: range(72, 5, 337.5).map((a) => mod(a, 360)), labels: chuanShan72().map((d) => ({ text: d.empty ? '' : d.text, sub: d.text, angle: d.angle, strong: d.zhubao })).filter((l) => l.text) },
   ];
   const order = ['xiantian', 'houtian', 'basha', 'dir', 'di', 'yuan', 'shuangshan', 'ren', 'tian', 'huangquan', 'jieqi', 'long72', 'deg'];
@@ -102,7 +102,7 @@ export interface LuopanReading {
   houseGua: string;
   /** 八煞：坐山卦宫所忌的地支方 */
   basha: string;
-  /** 黄泉：向上所忌的方位（地支向为空） */
+  /** 黄泉：向上要留意来去水的方位（地支向为空） */
   huangquan: string;
   /** 穿山七十二龙：坐山所在的那一格 */
   long72: { text: string; empty: boolean; zhubao: boolean };

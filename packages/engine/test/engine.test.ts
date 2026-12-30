@@ -242,6 +242,61 @@ test('紫微斗数：紫微定位表、主星完整、命身宫、四化、大�
   assert.throws(() => computeZiwei({ year: 1990, month: 1, day: 1, gender: 'male', hourUnknown: true }), /时辰/);
 });
 
+test('流月飞星、都天灸退、逐山水法、分金与安葬择日', async () => {
+  const { annualFangwei, monthlyStars, shuifa, fenjin, mingCheck, burialYears, burialMonths, burialDays, WUJUE_DETAIL, ganzhiYearRange } = await import('../src/index');
+  // 子午卯酉年正月八白入中，辰戌丑未年五黄入中，寅申巳亥年二黑入中，逐月逆退
+  assert.equal(monthlyStars(2026)[0].center, 8);
+  assert.equal(monthlyStars(2026)[1].center, 7);
+  assert.equal(monthlyStars(2024)[0].center, 5);
+  assert.equal(monthlyStars(2025)[0].center, 2);
+  assert.equal(monthlyStars(2026)[0].wuhuang, '坤');
+  assert.equal(monthlyStars(2026)[0].yuepo, '申');
+  assert.deepEqual(ganzhiYearRange(2026), { start: '2026-02-04', end: '2027-02-03' });
+  const a = annualFangwei(2026, 180);
+  assert.deepEqual(a.dutian, ['戌', '亥']); // 丙辛年五虎遁：戊戌、己亥
+  assert.equal(a.jiutui, '酉'); // 寅午戌年灸退在酉
+  assert.equal(a.suide, '丙');
+  assert.ok(a.dongtu.no.some((d) => d.startsWith('北')) && a.dongtu.ok.includes('东'));
+  assert.equal(a.months.length, 12);
+  // 午向，水出辛戌（火局）：向在帝旺 → 正旺向，左水倒右；来水卯在沐浴 → 收水不合
+  const s = shuifa(180, '辛', '卯');
+  assert.equal(s.ju, '火');
+  assert.equal(s.xiang.name, '正旺向');
+  assert.equal(s.flow.name, '左水倒右');
+  assert.equal(s.rows.length, 24);
+  assert.match(s.conclusion, /出煞合法.*收水不合/);
+  // 未测水口时按最合的水口推算
+  assert.match(shuifa(0).basedOn, /乙辰/);
+  // 黄泉（《地理五诀》）：庚向坤水来为救贫、去为杀人；丁向相反
+  const hqOf = (deg: number, exit?: string, from?: string) => shuifa(deg, exit, from).checks.map((c) => c.label);
+  assert.ok(hqOf(255, undefined, '坤').includes('救贫黄泉'));
+  assert.ok(hqOf(255, '坤').includes('杀人黄泉'));
+  assert.ok(hqOf(195, '坤').includes('救贫黄泉'));
+  assert.ok(hqOf(195, undefined, '坤').includes('杀人黄泉'));
+  // 四库、四维水口的六种吉向
+  const { xiangOf } = await import('../src/index');
+  assert.deepEqual([['坤', '乙'], ['壬', '乙'], ['巽', '乙'], ['甲', '乙'], ['乙', '巽'], ['丁', '巽'], ['辛', '乾'], ['癸', '乾'], ['癸', '艮'], ['乙', '艮'], ['丁', '坤']].map(([x, w]) => xiangOf(x, w).name),
+    ['正生向', '正旺向', '自生向', '自旺向', '正墓向', '正养向', '正墓向', '正养向', '正墓向', '正养向', '正墓向']);
+  // 灸退可向不可坐：2026 年在酉
+  assert.ok(annualFangwei(2026, 90).hits.some((h) => h.tone === '凶' && h.text.includes('灸退')));
+  assert.ok(!annualFangwei(2026, 270).hits.some((h) => h.tone === '凶' && h.text.includes('灸退')));
+  // 分金：坐子五个分金，丙子、庚子旺相；壬山借亥
+  const fj = fenjin(180, 1940);
+  assert.deepEqual(fj.slots.map((x) => x.ganzhi), ['甲子', '丙子', '戊子', '庚子', '壬子']);
+  assert.deepEqual(fj.slots.filter((x) => x.good).map((x) => x.ganzhi), ['丙子', '庚子']);
+  assert.equal(fj.recommend!.ganzhi, '庚子'); // 壁上土生白蜡金
+  assert.deepEqual(fenjin(165).slots.map((x) => x.ganzhi), ['乙亥', '丁亥', '己亥', '辛亥', '癸亥']);
+  const mc = mingCheck(180, 2026, 1940, [1972]);
+  assert.ok(mc.people[1].items.some((i) => i.tone === '凶' && i.text.includes('冲'))); // 1972 属鼠，2026 午年冲
+  const ys = burialYears(180, 2026, 3);
+  assert.deepEqual(ys[0].bad, ['坐岁破', '坐三煞']);
+  assert.equal(burialMonths(180, Date.UTC(2026, 11, 14)).length, 12);
+  const bd = burialDays(180, { y: 2026, m: 12, d: 14 }, 120, [1940]);
+  assert.ok(bd.days.every((d) => d.date >= '2027-02-04')); // 2026 干支年坐子犯岁破三煞，全部跳过
+  assert.ok(bd.days.every((d) => d.dayGz[1] !== '午'));
+  assert.deepEqual(Object.keys(WUJUE_DETAIL), ['龙', '穴', '砂', '水', '向']);
+});
+
 test('当年吉凶方位与坐向山水方位', async () => {
   const { annualFangwei, shanshui, DILI_WUJUE } = await import('../src/index');
   const a = annualFangwei(2026, 0); // 2026 丙午年：一白入中，五黄到离（南），二黑到乾；三煞在北（亥子丑），岁破在子
