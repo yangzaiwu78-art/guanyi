@@ -552,6 +552,44 @@ await step('阴宅实景照片：实景罗盘按方位拍、识别、结果照�
   await shot(page, '22-yinzhai-photos');
 });
 
+await step('大白话总结：每种结果都直接显示，手机宽度不溢出', async () => {
+  // 历史记录：从「记录」页取每一类的第一条
+  await page.goto(BASE + '/#/records');
+  await page.waitForSelector('table.plain a');
+  const rows = await page.$$eval('table.plain tr', (trs) => trs.map((tr) => [tr.querySelector('.chip').textContent, tr.querySelector('a').getAttribute('href').slice(1)]));
+  const list = [['八字', '/bazi'], ['紫微', '/ziwei'], ['罗盘', '/luopan'], ...new Map(rows.reverse())];
+  const kinds = new Set(rows.map((r) => r[0]));
+  if (kinds.size < 10) throw new Error(`记录种类不全：${[...kinds].join('、')}`);
+  for (const [kind, path] of list) {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto(BASE + '/#/');
+    await page.goto(BASE + '/#' + path);
+    await page.waitForSelector('.plain-sum .plain-sum-head', { timeout: 10000 }).catch(() => { throw new Error(`${kind} 没有显示大白话总结`); });
+    const n = await page.locator('.plain-sum').count();
+    if (n !== 1) throw new Error(`${kind} 出现 ${n} 张总结`);
+    const text = await page.locator('.plain-sum').innerText();
+    if (/undefined|NaN|\[object|null|\{\w+\}/.test(text)) throw new Error(`${kind} 有空值：${text.slice(0, 80)}`);
+    if (!text.includes('可以这样做')) throw new Error(`${kind} 缺少做法`);
+    await page.locator('.plain-sum').screenshot({ path: `${OUT}/sum-${path.split('/')[1]}-${list.findIndex((l) => l[0] === kind)}.png` });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(150);
+    const over = await page.evaluate(() => { const b = document.querySelector('.plain-sum').getBoundingClientRect(); const e = document.querySelector('.plain-sum'); return b.right > innerWidth + 1 || e.scrollWidth > e.clientWidth + 1; });
+    if (over) throw new Error(`${kind} 手机宽度溢出`);
+  }
+  await page.setViewportSize({ width: 1280, height: 860 });
+  // 生词原地展开、分享、继续追问
+  await page.goto(BASE + '/#/bazi');
+  await page.click('.plain-sum .plain-terms button >> nth=0');
+  await page.waitForSelector('.plain-sum .plain-card >> text=好坏怎么看');
+  await page.evaluate(() => { window.__shared = ''; navigator.share = async (d) => { window.__shared = d.text; }; });
+  await page.click('.plain-sum button:has-text("分享给家人")');
+  const shared = await page.evaluate(() => window.__shared);
+  if (!shared.includes('可以这样做') || shared.includes('张明') || shared.includes('1990')) throw new Error('分享内容不对');
+  await page.click('.plain-sum button:has-text("继续追问")');
+  await page.waitForSelector('.drawer');
+  await page.keyboard.press('Escape');
+});
+
 await step('繁体与英文', async () => {
   await page.goto(BASE + '/#/me');
   await page.click('button:has-text("繁體中文")');
@@ -571,6 +609,8 @@ await step('繁体与英文', async () => {
   await shot(page, '10-en');
   await page.goto(BASE + '/#/luopan');
   await page.waitForSelector('text=Eight Mansions');
+  const en = await page.locator('.plain-sum').innerText();
+  if (/[\u4e00-\u9fff]/.test(en)) throw new Error(`英文总结里还有中文：${en.match(/.*[\u4e00-\u9fff].*/)[0].slice(0, 80)}`);
   await page.goto(BASE + '/#/me');
   await page.click('button:has-text("简体中文")');
 });

@@ -1,9 +1,10 @@
 // 风水罗盘：转动罗盘即时看坐向、二十四山、八卦、八宅、玄空飞星（全部在本机计算）
 import React, { useMemo, useState } from 'react';
 import {
-  fangweiYearNow, MOUNTAINS, MOUNTAIN_ELEMENT, STAR_NAMES, TRIGRAMS, bazhai, flyingStars, guaYearOf, jdnFromLunar, lifeGua, luopanReading, mountainOf, periodOf, ymdFromJdn,
+  annualFangwei, fangweiYearNow, MOUNTAINS, MOUNTAIN_ELEMENT, STAR_NAMES, TRIGRAMS, bazhai, flyingStars, guaYearOf, jdnFromLunar, lifeGua, luopanReading, mountainOf, periodOf, ymdFromJdn,
 } from '@yijing/engine';
 import { Luopan } from '../luopan';
+import { PlainSummary } from '../plain';
 import { Ask, El, Page, ProfilePicker, TxNote, go, useApp, useTx } from '../lib';
 import { LiunianPanel, MeasureBanner, ShanshuiPanel, ShanshuiSummary, WujuePanel, useMeasure } from '../fangwei';
 
@@ -45,6 +46,12 @@ export function CompassPage() {
   const [fromM, setFromM] = useState('');
   const ms = useMeasure(deg, setDeg, setExitM, setFromM);
   const facingDeg = ms.facingDeg;
+  // 大白话总结：正在读手机罗盘或测水口时先收起，免得边转边跳
+  const [live, setLive] = useState(false);
+  const plainIn = useMemo(() => {
+    const an = annualFangwei(year, facingDeg);
+    return { match: bz.match, directions: bz.directions, year, hits: an.hits, palaces: an.palaces };
+  }, [year, facingDeg, person?.gua]);
   const luckCls = (l?: string) => (l === '大吉' || l === '吉' ? 'good' : l === '凶' || l === '大凶' ? 'bad' : '');
 
   return (
@@ -55,8 +62,9 @@ export function CompassPage() {
         <label className="field">{t('流年')}<input type="number" min={1901} max={2099} value={year} onChange={(e) => setYear(Number(e.target.value) || now)} style={{ width: 100 }} /></label>
       </div>
       <div className="compass-layout">
-        <div><Luopan deg={deg} onChange={setDeg} /></div>
+        <div><Luopan deg={deg} onChange={setDeg} onLive={setLive} /></div>
         <div>
+          {!live && !ms.measure && <PlainSummary kind="compass" result={plainIn} title="风水罗盘" anchor={A('free', '这个朝向')} />}
           <section className="panel compass-sum">
             <p className="cs-title">{x(reading.text)}</p>
             <p className="small">

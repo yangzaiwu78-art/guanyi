@@ -4,6 +4,7 @@ import { fangweiYearNow, MOUNTAINS, mountainOf } from '@yijing/engine';
 import { Luopan } from '../luopan';
 import { Ask, ErrorText, Page, ProfilePicker, Reading, Spinner, api, go, useApp, useLoad, useRoute, useTx } from '../lib';
 import { InsightView } from '../insight';
+import { PlainSummary } from '../plain';
 import { YinPhotoWall, YinPhotos, type YinPhoto, type YinVision } from './yinphotos';
 import { FangweiTabs, MeasureBanner, ShanshuiSummary, useMeasure } from '../fangwei';
 
@@ -173,6 +174,7 @@ function YinzhaiResult({ id }: { id: string }) {
   return (
     <Page title="阴宅风水" sub={`${t('坐')}${r.sitting.name}${t('向')}${r.facing.name}`}>
       <p><a href="#/yinzhai">← {t('重新测一处')}</a> · <a href={`#/almanac?event=${encodeURIComponent('安葬')}`}>{t('选安葬吉日')}</a></p>
+      <PlainSummary kind="yinzhai" result={r} insight={data.insight} title="阴宅风水" anchor={A('free', '阴宅风水')} />
       <section className="panel">
         <div className="row" style={{ gap: '2rem', alignItems: 'baseline' }}>
           <div><div className="small muted">{t('坐向')}</div><div className="big-serif">{t('坐')}{r.sitting.name}{t('向')}{r.facing.name}<Ask anchor={A('facing', `坐${r.sitting.name}向${r.facing.name}`, r.steps[0]?.basis)} /></div></div>

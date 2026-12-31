@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { ErrorText, Icon, Page, ProfilePicker, Reading, Spinner, api, go, useApp, useLoad, useRoute } from '../lib';
 import { InsightView } from '../insight';
+import { PlainSummary } from '../plain';
 
 export function HaomaPage() {
   const { path } = useRoute();
@@ -106,6 +107,7 @@ function HaomaResult({ id }: { id: string }) {
   return (
     <Page title="号码吉凶" sub={r.kind === 'phone' ? '手机号' : '车牌号'}>
       <p><a href="#/haoma">← {t('再测一个')}</a></p>
+      <PlainSummary kind="haoma" result={r} insight={data.insight} title="号码吉凶" anchor={A('free', '号码吉凶')} />
       <section className="panel">
         <div className="row" style={{ gap: '2rem', alignItems: 'center' }}>
           <div><div className="small muted">{t(r.kind === 'phone' ? '手机号码' : '车牌号')}</div><div className="big-serif" style={{ letterSpacing: '.06em' }}>{r.raw}</div></div>

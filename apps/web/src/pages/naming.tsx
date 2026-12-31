@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Ask, El, ErrorText, Page, ProfilePicker, Reading, Spinner, api, go, useApp, useLoad, useRoute } from '../lib';
+import { PlainSummary } from '../plain';
 import { CharPeek, NameReportView } from './namereport';
 
 const COMPOUND = ['欧阳', '司马', '上官', '诸葛', '东方', '皇甫', '尉迟', '公孙', '慕容', '长孙', '宇文', '司徒', '夏侯', '轩辕', '令狐', '钟离', '端木', '独孤', '南宫', '西门', '百里', '呼延', '澹台', '濮阳', '淳于', '单于', '赫连', '拓跋', '万俟', '司空', '歐陽', '司馬', '諸葛', '東方', '尉遲', '公孫', '長孫', '軒轅'];
@@ -91,13 +92,14 @@ export function NamingPage() {
           </details>
           <p className="small muted">{t('姓与名分开填：复姓（欧阳、司马等）或两家合姓都填在「姓」里。只填姓栏时会自动拆分。')}</p>
           {busy && <Spinner />}
-          {evr && <div style={{ marginTop: '1rem' }}><NameReportView r={evr} anchorBase={{ kind: 'naming', refId: '' }} /></div>}
+          {evr && <div style={{ marginTop: '1rem' }}><PlainSummary kind="evaluate" result={evr} title="姓名打分" /><NameReportView r={evr} anchorBase={{ kind: 'naming', refId: '' }} /></div>}
         </section>
       )}
       <ErrorText msg={err} />
       {r && (tab === 'gen' || tab === 'rename') && (
         <>
           <h2>{rec.data.title}</h2>
+          <PlainSummary kind="naming" result={r} insight={rec.data.insight} title="起名" anchor={{ kind: 'naming', refId: id, itemKey: 'free', label: '起名' }} />
           <p className="small muted">{r.yongshen.summary}</p>
           {r.current && (
             <section className="panel">

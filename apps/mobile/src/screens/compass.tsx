@@ -1,8 +1,8 @@
 // 手机端风水罗盘：实时读取手机罗盘，即时显示坐向、八宅、玄空飞星、二十四山、当年方位、山水水口、地理五诀
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { fangweiYearNow, MOUNTAINS, MOUNTAIN_ELEMENT, STAR_NAMES, bazhai, flyingStars, luopanReading, guaYearOf, jdnFromLunar, lifeGua, mountainOf, periodOf, ymdFromJdn } from '@yijing/engine';
-import { Btn, Card, Choice, Err, Field, P, PdfBar, SERIF, Screen, Seg, TxNote, elColor, styles, useApp, useTx } from '../core';
+import { annualFangwei, fangweiYearNow, MOUNTAINS, MOUNTAIN_ELEMENT, STAR_NAMES, bazhai, flyingStars, luopanReading, guaYearOf, jdnFromLunar, lifeGua, mountainOf, periodOf, ymdFromJdn } from '@yijing/engine';
+import { Btn, Card, Choice, Err, Field, P, PdfBar, PlainSummary, SERIF, Screen, Seg, TxNote, elColor, styles, useApp, useTx } from '../core';
 import { LuopanView } from '../luopan';
 import { sensorLine, useLiveCompass } from '../heading';
 import { ArCompassModal } from '../arcompass';
@@ -47,6 +47,8 @@ export function CompassScreen() {
   const ms = useMeasure(deg, setDeg, setExitM, setFromM, () => setLive(false));
   const facingDeg = ms.facingDeg;
   const A = (itemKey: string, label: string, value?: string, basis?: string) => ({ kind: 'compass', refId: `deg:${facingDeg}`, itemKey, label, value, basis });
+  const an = useMemo(() => annualFangwei(year, facingDeg), [year, facingDeg]);
+  const plainIn = useMemo(() => ({ match: bz.match, directions: bz.directions, year, hits: an.hits, palaces: an.palaces }), [an, year, person?.gua]);
   return (
     <Screen title="罗盘" sub="二十四山 · 八宅 · 玄空飞星">
       <Card>
@@ -62,6 +64,7 @@ export function CompassScreen() {
         <Err msg={err} />
         <MeasureBox m={ms} deg={deg} />
       </Card>
+      {!live && !ms.measure && <PlainSummary kind="compass" result={plainIn} title="风水罗盘" anchor={A('free', '这个朝向')} />}
       <Card><ShanshuiSummary facingDeg={facingDeg} year={year} exitM={exitM} /></Card>
       <PdfBar report={{ kind: 'compass', year, result: { facingDeg, exitM, fromM, gua: person?.gua, period: periodOf(Number(built) || now), replacement: useTi } }} />
       <Card>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Ask, ErrorText, Page, ProfilePicker, Reading, Spinner, api, fileToDataUrl, go, useApp, useLoad, useRoute } from '../lib';
 import { InsightView } from '../insight';
+import { PlainSummary } from '../plain';
 
 export function XiangPage() {
   const { path } = useRoute();
@@ -90,6 +91,7 @@ function XiangResult({ id }: { id: string }) {
   const r = data.result;
   return (
     <Page title="相学" sub={data.title}>
+      <PlainSummary kind="xiangxue" result={r} insight={data.insight} title="相学" anchor={{ kind: 'xiangxue', refId: id, itemKey: 'free', label: '相学' }} />
       <section className="panel">
         <table className="plain">
           <tbody>{r.items.map((i: any) => (

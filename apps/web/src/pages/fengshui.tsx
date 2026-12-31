@@ -7,6 +7,7 @@ import { Luopan } from '../luopan';
 const same = (a: string, b: string) => a === b || toTraditional(a) === toTraditional(b);
 import { Ask, ErrorText, Page, ProfilePicker, Reading, Spinner, TxNote, api, fileToDataUrl, go, useApp, useLoad, useRoute, useTx } from '../lib';
 import { InsightView } from '../insight';
+import { PlainSummary } from '../plain';
 
 const PALACES = ['坎', '艮', '震', '巽', '离', '坤', '兑', '乾', '中'];
 const PALACE_DIR: Record<string, string> = { 坎: '北', 艮: '东北', 震: '东', 巽: '东南', 离: '南', 坤: '西南', 兑: '西', 乾: '西北', 中: '中宫' };
@@ -125,6 +126,7 @@ function FengshuiResult({ id }: { id: string }) {
   return (
     <Page title="风水" sub={data.title}>
       <p className="lead">{t('坐')}{b.sitting.name}{t('向')}{b.facing.name}（{r.facingDeg}°）· {b.houseGua} · {t(b.houseGroup)}{r.person ? ` · ${t('宅主')}${r.person.gua}${t('命')}（${t(r.person.group)}）` : ''}</p>
+      <PlainSummary kind="fengshui" result={r} insight={data.insight} year={Number(data.input?.year) || undefined} title="阳宅风水" anchor={A('free', '阳宅风水')} />
       {b.match && <p className="notice">{t(b.match)}<Ask anchor={A('match', '宅命配合', b.match, `${b.houseGua}，宅主${r.person?.gua}命`)} /></p>}
       <div className="grid2">
         <section>

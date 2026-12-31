@@ -14,8 +14,8 @@ import Svg, { Line as SvgLine, Polygon as SvgPolygon } from 'react-native-svg';
 import { MOUNTAINS, SHICHEN_OPTIONS } from '@yijing/engine';
 import { LuopanView } from '../luopan';
 import { sensorLine, useLiveCompass } from '../heading';
-import { LANG_LABEL, TIMEZONE_OPTIONS, findPlace, searchPlaces, type Lang, type Place } from '@yijing/client';
-import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, PdfBar, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad, MODE, localBackend, Icon } from '../core';
+import { LANG_LABEL, TIMEZONE_OPTIONS, findPlace, parseClock, searchPlaces, validYmd, type Lang, type Place } from '@yijing/client';
+import { Ask, Btn, Card, Choice, Err, Field, H, Loading, P, PdfBar, PlainSummary, ProfileSelect, Reading, SERIF, Screen, Seg, api, styles, useApp, useLoad, MODE, localBackend, Icon, Markdown, shareText, useCurrentProfile, useReloadOnFocus } from '../core';
 import { InsightCards } from '../insight';
 import { FengshuiBody, HehunBody, NamingBody, RecordBody, XiangBody } from '../results';
 import { ReminderCard } from '../reminders';
@@ -25,14 +25,14 @@ export function ToolsScreen({ navigation }: any) {
     ['Ziwei', '紫微斗数', '十二宫、主星、四化与大限', 'ziwei'], ['Hehun', '合婚 · 配对', '两人的五行与夫妻宫', 'hehun'], ['Naming', '起名改名', '按喜用神与五格起名', 'naming'],
     ['Haoma', '号码吉凶', '手机号、车牌号，按八字选号', 'haoma'], ['Compass', '风水罗盘', '二十四山、八宅、玄空飞星', 'luopan'], ['Fengshui', '阳宅风水', '住宅、办公、店铺：户型与方位', 'yangzhai'],
     ['Yinzhai', '阴宅风水', '墓地：坐向、水口、形峦与年家吉凶', 'yinzhai'], ['Shishi', '奇门 · 六壬', '择方位、择时', 'shishi'], ['Xiang', '手相面相', '拍照识别后逐项确认', 'xiang'], ['Xuetang', '易学学堂', '六十四卦、八卦、大白话词典', 'xuetang'],
-    ['Books', '典籍书房', '古籍原文，可搜索、可问 AI', 'books'], ['Profiles', '命主档案', '命主信息', 'profiles'], ['Records', '我的记录', '卦例、报告与批注', 'records'],
+    ['Dict', '大白话词典', '看不懂的词，点一下就有解释', 'xuetang'], ['Books', '典籍书房', '古籍原文，可搜索、可问 AI', 'books'], ['Profiles', '命主档案', '命主信息', 'profiles'], ['Records', '我的记录', '卦例、报告与批注', 'records'],
   ];
   const { c, t } = useApp();
   return (
     <Screen title="工具">
       <View style={[styles.row, { justifyContent: 'space-between' }]}>
         {items.map(([r, l, d, icon]) => (
-          <Pressable key={r} onPress={() => navigation.navigate(r)} accessibilityRole="button" accessibilityLabel={t(l)}
+          <Pressable key={r} onPress={() => (r === 'Dict' ? navigation.navigate('Xuetang', { dict: true }) : navigation.navigate(r))} accessibilityRole="button" accessibilityLabel={t(l)}
             style={({ pressed }) => ({ width: '48.5%', backgroundColor: c.paper, borderWidth: 1, borderColor: c.line, borderRadius: 4, padding: 12, marginBottom: 10, opacity: pressed ? 0.8 : 1 })}>
             <View style={{ width: 38, height: 38, borderRadius: 4, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg, marginBottom: 8 }}><Icon name={icon} size={22} /></View>
             <Text style={{ fontFamily: SERIF, fontSize: 16, fontWeight: '600', color: c.ink }}>{t(l)}</Text>
@@ -51,7 +51,7 @@ function BirthPlace({ f, setF }: { f: any; setF: (x: any) => void }) {
   const [msg, setMsg] = useState('');
   const sugg = focus && f.city ? searchPlaces(f.city, 6).filter((p) => p.name !== f.city) : [];
   const pick = (p: Place) => { setF({ ...f, city: p.name, lon: String(p.lon), tz: p.tz }); setFocus(false); };
-  const tzs = TIMEZONE_OPTIONS.some(([v]) => v === f.tz) ? TIMEZONE_OPTIONS : [[f.tz, f.tz] as [string, string], ...TIMEZONE_OPTIONS];
+  const tzs = !f.tz || TIMEZONE_OPTIONS.some(([v]) => v === f.tz) ? TIMEZONE_OPTIONS : [[f.tz, f.tz] as [string, string], ...TIMEZONE_OPTIONS];
   const locate = async () => {
     setMsg('');
     try {
@@ -96,15 +96,20 @@ export function ProfilesScreen({ route }: any) {
   useEffect(() => {
     if (!editing) return;
     const b = editing.birth || {};
-    setF({ name: editing.name || '', relation: editing.relation || '本人', gender: editing.gender || 'male', calendar: b.calendar || 'solar', y: String(b.year || ''), m: String(b.month || ''), d: String(b.day || ''), time: b.hour !== undefined && !b.hourUnknown ? `${b.hour}:${String(b.minute || 0).padStart(2, '0')}` : '', timeMode: typeof b.shichen === 'number' ? 'shichen' : b.hourUnknown ? 'unknown' : 'exact', shichen: typeof b.shichen === 'number' ? String(b.shichen) : '', city: b.placeName || '', lon: b.longitude === undefined || b.longitude === null ? '' : String(b.longitude), tz: b.timezone || 'Asia/Shanghai', leap: !!b.leap, consent: !!editing.id });
+    setF({ name: editing.name || '', relation: editing.relation || (profiles.some((p) => p.relation === '本人') ? '亲友' : '本人'), gender: editing.gender || 'male', calendar: b.calendar || 'solar', y: String(b.year || ''), m: String(b.month || ''), d: String(b.day || ''), time: b.hour !== undefined && !b.hourUnknown ? `${b.hour}:${String(b.minute || 0).padStart(2, '0')}` : '', timeMode: typeof b.shichen === 'number' ? 'shichen' : b.hourUnknown ? 'unknown' : 'exact', shichen: typeof b.shichen === 'number' ? String(b.shichen) : '', city: b.placeName || '', lon: b.longitude === undefined || b.longitude === null ? '' : String(b.longitude), tz: b.timezone || 'Asia/Shanghai', leap: !!b.leap, consent: !!editing.id });
   }, [editing]);
   const save = async () => {
     setErr('');
     if (f.relation !== '本人' && !f.consent) { setErr(t('为他人建档前，请确认已获得对方同意')); return; }
     const lon = String(f.lon ?? '').trim() === '' ? undefined : Number(f.lon);
     if (lon !== undefined && !(lon >= -180 && lon <= 180)) { setErr(t('经度应在 -180 到 180 之间')); return; }
-    const [hh, mm] = f.timeMode === 'exact' && f.time ? f.time.split(':').map(Number) : [undefined, undefined];
-    const body = { name: f.name, relation: f.relation, gender: f.gender, birth: { calendar: f.calendar, year: Number(f.y), month: Number(f.m), day: Number(f.d), leap: f.leap, hour: hh, minute: mm, hourUnknown: f.timeMode === 'unknown' || (f.timeMode === 'exact' && !f.time), shichen: f.timeMode === 'shichen' && f.shichen !== '' ? Number(f.shichen) : undefined, timezone: f.tz || 'Asia/Shanghai', longitude: lon, placeName: String(f.city || '').trim() || undefined } };
+    if (!String(f.name || '').trim()) { setErr(t('请填写称呼')); return; }
+    if (!validYmd(Number(f.y), Number(f.m), Number(f.d), f.calendar === 'lunar')) { setErr(t('出生日期不对，请检查年月日（没有这一天）')); return; }
+    const hm = f.timeMode === 'exact' && String(f.time).trim() ? parseClock(f.time) : null;
+    if (f.timeMode === 'exact' && String(f.time).trim() && !hm) { setErr(t('出生时间写法不对，例如 08:30 或 晚上8点')); return; }
+    if (f.timeMode === 'shichen' && f.shichen === '') { setErr(t('请选择出生时段')); return; }
+    const [hh, mm] = hm || [undefined, undefined];
+    const body = { name: f.name, relation: f.relation, gender: f.gender, birth: { calendar: f.calendar, year: Number(f.y), month: Number(f.m), day: Number(f.d), leap: f.leap, hour: hh, minute: mm, hourUnknown: f.timeMode === 'unknown' || (f.timeMode === 'exact' && !hm), shichen: f.timeMode === 'shichen' && f.shichen !== '' ? Number(f.shichen) : undefined, timezone: f.tz || 'Asia/Shanghai', longitude: lon, placeName: String(f.city || '').trim() || undefined } };
     try { if (editing.id) await api.put(`/api/profiles/${editing.id}`, body); else await api.post('/api/profiles', body); await refreshProfiles(); setEditing(null); } catch (e) { setErr((e as Error).message); }
   };
   return (
@@ -120,7 +125,7 @@ export function ProfilesScreen({ route }: any) {
           </View>
           {f.calendar === 'lunar' && <Choice label="闰月" value={f.leap ? '1' : '0'} options={[{ v: '0', l: t('否') }, { v: '1', l: t('是') }]} onChange={(v) => setF({ ...f, leap: v === '1' })} />}
           <Seg value={f.timeMode || 'exact'} options={[['exact', '精确时间'], ['shichen', '选择时段'], ['unknown', '时辰不详']]} onChange={(v) => setF({ ...f, timeMode: v })} />
-          {(f.timeMode || 'exact') === 'exact' && <Field label="出生时间" placeholder="HH:MM" value={f.time} onChangeText={(v) => setF({ ...f, time: v })} />}
+          {(f.timeMode || 'exact') === 'exact' && <Field label="出生时间" placeholder={t('如 08:30，也可写 晚上8点')} value={f.time} onChangeText={(v) => setF({ ...f, time: v })} />}
           {f.timeMode === 'shichen' && <Choice label="时段" value={f.shichen} options={SHICHEN_OPTIONS.map((o, i) => ({ v: String(i), l: t(o) }))} onChange={(v) => setF({ ...f, shichen: v })} />}
           <BirthPlace f={f} setF={setF} />
           {f.relation !== '本人' && <Choice label="我已获得对方同意保存其出生信息" value={f.consent ? '1' : '0'} options={[{ v: '1', l: t('是') }, { v: '0', l: t('否') }]} onChange={(v) => setF({ ...f, consent: v === '1' })} />}
@@ -128,11 +133,11 @@ export function ProfilesScreen({ route }: any) {
           <View style={styles.row}><Btn primary title={editing.id ? '保存档案' : '创建档案'} onPress={save} /><Btn title="取消" onPress={() => setEditing(null)} /></View>
         </Card>
       ) : <Btn primary title="新建档案" onPress={() => setEditing({})} />}
-      {profiles.map((p) => (
+      {!editing && profiles.map((p) => (
         <Card key={p.id}>
           <H>{p.name} <Text style={{ fontSize: 13 }}>{t(p.relation)}</Text></H>
           <P small soft>{p.birth.calendar === 'lunar' ? t('农历') : t('公历')} {p.birth.year}-{p.birth.month}-{p.birth.day} {typeof p.birth.shichen === 'number' ? t(SHICHEN_OPTIONS[p.birth.shichen]) : p.birth.hourUnknown ? t('时辰不详') : `${p.birth.hour}:${String(p.birth.minute || 0).padStart(2, '0')}`} {p.birth.placeName || ''}</P>
-          <View style={styles.row}><Btn small title="编辑" onPress={() => setEditing(p)} /><Btn small title="删除" onPress={() => Alert.alert(t('删除'), p.name, [{ text: t('取消') }, { text: t('删除'), style: 'destructive', onPress: async () => { await api.del(`/api/profiles/${p.id}`); refreshProfiles(); } }])} /></View>
+          <View style={styles.row}><Btn small title="编辑" onPress={() => { setErr(''); setEditing(p); }} /><Btn small title="删除" onPress={() => Alert.alert(t('删除'), p.name, [{ text: t('取消') }, { text: t('删除'), style: 'destructive', onPress: async () => { await api.del(`/api/profiles/${p.id}`); refreshProfiles(); } }])} /></View>
         </Card>
       ))}
     </Screen>
@@ -204,7 +209,7 @@ export function NamingScreen() {
         <P small soft>{t('姓与名分开填：复姓（欧阳、司马等）或两家合姓都填在「姓」里。只填姓栏时会自动拆分。')}</P>
       </Card>
       <Err msg={err} />
-      {evr && <><PdfBar report={{ kind: 'evaluate', result: evr }} /><NameReportM r={evr} refId="" /></>}
+      {evr && <><PlainSummary kind="evaluate" result={evr} title="姓名打分" /><PdfBar report={{ kind: 'evaluate', result: evr }} /><NameReportM r={evr} refId="" /></>}
     </Screen>
   );
   const rename = mode === 'rename';
@@ -335,7 +340,13 @@ export function XiangScreen() {
     } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
-  const run = async () => { setErr(''); try { setRec(await api.post('/api/xiangxue', { kind, features })); } catch (e) { setErr((e as Error).message); } };
+  const [age, setAge] = useState('');
+  const run = async () => {
+    setErr('');
+    const n = Number(age);
+    if (kind === 'face' && age.trim() && !(Number.isInteger(n) && n >= 1 && n <= 100)) { setErr(t('年龄请填 1–100 的整数')); return; }
+    try { setRec(await api.post('/api/xiangxue', { kind, features, age: kind === 'face' && n ? n : undefined })); } catch (e) { setErr((e as Error).message); }
+  };
   return (
     <Screen title="相学" sub="手相 · 面相">
       <Seg value={kind} options={[['palm', '手相'], ['face', '面相']]} onChange={(k) => { setKind(k); setFeatures({}); setRec(null); }} />
@@ -350,6 +361,7 @@ export function XiangScreen() {
         {busy && <Loading />}
       </Card>
       {defs.map((d) => <Choice key={d.key} label={d.label} value={features[d.key] || ''} options={[{ v: '', l: t('不确定 / 跳过') }, ...d.options.map((o: any) => ({ v: o.value, l: o.label }))]} onChange={(v) => setFeatures({ ...features, [d.key]: v })} />)}
+      {kind === 'face' && <Field label="年龄（看流年部位）" keyboardType="number-pad" value={age} onChangeText={setAge} maxLength={3} />}
       <Btn primary title="生成解读" onPress={run} disabled={!Object.values(features).some(Boolean)} />
       <Err msg={err} />
       {rec && <XiangBody rec={rec} />}
@@ -360,24 +372,75 @@ export function XiangScreen() {
 const KIND_LABEL: Record<string, string> = { liuyao: '六爻', meihua: '梅花易数', hehun: '合婚', naming: '起名', fengshui: '阳宅风水', yinzhai: '阴宅风水', haoma: '号码吉凶', xiangxue: '相学', qimen: '奇门遁甲', liuren: '大六壬' };
 
 export function RecordsScreen({ navigation }: any) {
-  const { t } = useApp();
-  const { data, loading, reload } = useLoad(() => api.get('/api/records'), []);
+  const { c, t } = useApp();
+  const [tab, setTab] = useState<'records' | 'notes'>('records');
+  const recs = useLoad(() => api.get<any[]>('/api/records'), []);
+  const notes = useLoad(() => api.get<any[]>('/api/notes'), []);
+  useReloadOnFocus(recs.reload);
+  useReloadOnFocus(notes.reload);
+  const [kind, setKind] = useState('');
+  const [kw, setKw] = useState('');
+  const all = recs.data || [];
+  const kinds = [...new Set(all.map((r) => r.kind))];
+  const k = kw.trim().toLowerCase();
+  const list = all.filter((r) => (!kind || r.kind === kind) && (!k || String(r.title).toLowerCase().includes(k)));
+  const gua = all.filter((r) => ['liuyao', 'meihua'].includes(r.kind));
+  const cnt = (v: string) => gua.filter((r) => r.feedback === v).length;
+  const seen = cnt('应验') + cnt('部分应验') + cnt('未应验');
+  const del = (r: any) => Alert.alert(t('删除这条记录？'), r.title, [{ text: t('取消'), style: 'cancel' }, { text: t('删除'), style: 'destructive', onPress: async () => { await api.del(`/api/records/${r.id}`).catch(() => {}); recs.reload(); } }]);
   return (
     <Screen title="记录" sub="卦例 · 报告 · 批注">
-      {loading && <Loading />}
-      {data && !data.length && <P soft>{t('还没有记录。起卦、合婚、起名、风水和相学的结果都会保存在这里。')}</P>}
-      {(data || []).map((r: any) => (
-        <Pressable key={r.id} onPress={() => navigation.navigate(['liuyao', 'meihua'].includes(r.kind) ? 'DivineResult' : 'Record', { id: r.id })}
-          onLongPress={() => Alert.alert(t('删除'), r.title, [{ text: t('取消') }, { text: t('删除'), style: 'destructive', onPress: async () => { await api.del(`/api/records/${r.id}`); reload(); } }])}>
-          <Card><P>{r.title}</P><P small soft>{new Date(r.createdAt).toLocaleString()} · {t(KIND_LABEL[r.kind] || r.kind)}{r.feedback ? ` · ${r.feedback}` : ''}</P></Card>
-        </Pressable>
-      ))}
-      {!!data?.length && <P small soft>{t('长按一条记录可以删除。')}</P>}
+      <Seg value={tab} options={[['records', '我的记录'], ['notes', '我的批注']]} onChange={setTab} />
+      {tab === 'records' ? <>
+        {recs.loading && !recs.data && <Loading />}
+        <Err msg={recs.error} />
+        {recs.data && !all.length && <P soft>{t('还没有记录。起卦、合婚、起名、风水和相学的结果都会保存在这里。')}</P>}
+        {all.length > 0 && <Field label="搜索标题或所问之事" value={kw} onChangeText={setKw} autoCapitalize="none" clearButtonMode="while-editing" />}
+        {kinds.length > 1 && <Choice label="类型" value={kind} options={[{ v: '', l: t('全部') }, ...kinds.map((x) => ({ v: x, l: t(KIND_LABEL[x] || x) }))]} onChange={setKind} />}
+        {seen > 0 && <P small soft style={{ marginBottom: 8 }}>{t('卦例')} {gua.length} {t('条，已回看')} {seen} {t('条')}：{t('应验')} {cnt('应验')}、{t('部分应验')} {cnt('部分应验')}、{t('未应验')} {cnt('未应验')}（{t('应验率')} {Math.round(((cnt('应验') + cnt('部分应验') * 0.5) / seen) * 100)}%）</P>}
+        {all.length > 0 && !list.length && <P soft>{t('没有符合的记录')}</P>}
+        {list.map((r) => (
+          <Card key={r.id} style={{ paddingVertical: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Pressable style={{ flex: 1 }} accessibilityRole="button" onPress={() => navigation.navigate(['liuyao', 'meihua'].includes(r.kind) ? 'DivineResult' : 'Record', { id: r.id })}>
+                <P>{r.title}</P>
+                <P small soft>{new Date(r.createdAt).toLocaleString()} · {t(KIND_LABEL[r.kind] || r.kind)}{r.feedback ? ` · ${t(r.feedback)}` : ''}</P>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${t('删除')} ${r.title}`} hitSlop={8} onPress={() => del(r)} style={{ paddingLeft: 12, paddingVertical: 8 }}><Text style={{ color: c.soft, fontSize: 13 }}>{t('删除')}</Text></Pressable>
+            </View>
+          </Card>
+        ))}
+      </> : <>
+        {notes.loading && !notes.data && <Loading />}
+        <Err msg={notes.error} />
+        {notes.data && !notes.data.length && <P soft>{t('追问时点「收藏为批注」，有价值的回答会保存在这里。')}</P>}
+        {(notes.data || []).map((n) => <NoteCard key={n.id} n={n} onRemoved={notes.reload} />)}
+      </>}
     </Screen>
   );
 }
 
-/** 记录详情（通用）：吉凶一览、推演过程、规避方案与 AI 解读 */
+/** 收藏的回答：默认收起，点标题展开 */
+function NoteCard({ n, onRemoved }: { n: any; onRemoved: () => void }) {
+  const { c, t } = useApp();
+  const [open, setOpen] = useState(false);
+  const link = { color: c.blue, paddingVertical: 4 } as const;
+  return (
+    <Card>
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+        <H>{n.anchor?.label} {open ? '▾' : '▸'}</H>
+        {!open && <Text numberOfLines={2} style={{ color: c.soft, fontSize: 13, lineHeight: 20 }}>{String(n.content).replace(/[#*>]/g, '').trim()}</Text>}
+      </Pressable>
+      {open && <Markdown text={n.content} />}
+      <View style={[styles.row, { gap: 20, marginTop: 6 }]}>
+        <P small soft>{new Date(n.createdAt).toLocaleDateString()}</P>
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => shareText(`【${n.anchor?.label}】\n${n.content}`)}><Text style={link}>{t('分享文字')}</Text></Pressable>
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={async () => { await api.post(`/api/messages/${n.id}/note`, { saved: false }).catch(() => {}); onRemoved(); }}><Text style={link}>{t('取消收藏')}</Text></Pressable>
+      </View>
+    </Card>
+  );
+}
+
 export function RecordScreen({ route, navigation }: any) {
   const { t } = useApp();
   const id = route.params.id;
@@ -395,8 +458,24 @@ export function RecordScreen({ route, navigation }: any) {
 /** 「我的」里显示的版本号，取自 app.json，用来确认手机上装的是不是新包 */
 const APP_VERSION = `v${Constants.expoConfig?.version || '?'}`;
 
+/** 语言、字号、浅色深色 */
+function DisplayCard() {
+  const { t, lang, setLang, fontScale, setFontScale, theme, setTheme } = useApp();
+  return (
+    <Card>
+      <H>{t('语言')}</H>
+      <Seg value={lang} options={(Object.keys(LANG_LABEL) as Lang[]).map((l) => [l, LANG_LABEL[l]] as [Lang, string])} onChange={setLang} />
+      <H>{t('字号')}</H>
+      <Seg value={fontScale} options={[['1', '标准'], ['1.15', '大'], ['1.3', '特大']]} onChange={setFontScale} />
+      <H>{t('外观')}</H>
+      <Seg value={theme} options={[['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']]} onChange={setTheme} />
+      <P small soft style={{ marginTop: 6 }}>{t('版本')} {APP_VERSION}</P>
+    </Card>
+  );
+}
+
 export function MeScreen() {
-  const { t, lang, setLang, user, refreshUser, refreshProfiles } = useApp();
+  const { t, user, refreshUser, refreshProfiles } = useApp();
   const [mode, setMode] = useState<'register' | 'login'>('register');
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
@@ -407,11 +486,7 @@ export function MeScreen() {
   };
   if (MODE === 'local') return (
     <Screen title="我的" sub="本机模式 · 设置">
-      <Card>
-        <H>{t('语言')}</H>
-        <Seg value={lang} options={(Object.keys(LANG_LABEL) as Lang[]).map((l) => [l, LANG_LABEL[l]] as [Lang, string])} onChange={setLang} />
-        <P small soft style={{ marginTop: 6 }}>{t('版本')} {APP_VERSION}</P>
-      </Card>
+      <DisplayCard />
       <MyModelCard />
       <ReminderCard />
       <LocalDataCard />
@@ -419,11 +494,7 @@ export function MeScreen() {
   );
   return (
     <Screen title="我的" sub="账户 · 设置">
-      <Card>
-        <H>{t('语言')}</H>
-        <Seg value={lang} options={(Object.keys(LANG_LABEL) as Lang[]).map((l) => [l, LANG_LABEL[l]] as [Lang, string])} onChange={setLang} />
-        <P small soft style={{ marginTop: 6 }}>{t('版本')} {APP_VERSION}</P>
-      </Card>
+      <DisplayCard />
       <Card>
         <H>{t('账户')}</H>
         {user && !user.isGuest ? <>
@@ -466,7 +537,8 @@ function LocalDataCard() {
     const pick = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/plain', '*/*'], copyToCacheDirectory: true });
     if (pick.canceled || !pick.assets?.[0]) return;
     const text = await FileSystem.readAsStringAsync(pick.assets[0].uri);
-    await new Promise<void>((resolve, reject) => Alert.alert(t('从备份恢复'), t('恢复会覆盖这台手机上现有的档案和记录，确定继续？'), [{ text: t('取消'), onPress: () => reject(new Error(t('已取消'))) }, { text: t('恢复'), style: 'destructive', onPress: () => resolve() }]));
+    const yes = await new Promise<boolean>((resolve) => Alert.alert(t('从备份恢复'), t('恢复会覆盖这台手机上现有的档案和记录，确定继续？'), [{ text: t('取消'), onPress: () => resolve(false) }, { text: t('恢复'), style: 'destructive', onPress: () => resolve(true) }], { cancelable: false }));
+    if (!yes) return;
     const r = await localBackend!.importData(text);
     await refreshProfiles();
     setMsg(`${t('已恢复')}：${r.profiles} ${t('份档案')}，${r.records} ${t('条记录')}`);
@@ -489,17 +561,16 @@ function LocalDataCard() {
 
 export function ZiweiScreen() {
   const { c, t, profiles, ask } = useApp();
-  const [pid, setPid] = useState('');
-  useEffect(() => { if (!pid && profiles.length) setPid((profiles.find((p) => p.relation === '本人') || profiles[0]).id); }, [profiles, pid]);
-  const year = new Date().getFullYear();
-  const { data: z, error, loading } = useLoad(() => (pid ? api.get(`/api/profiles/${pid}/ziwei?year=${year}`) : Promise.resolve(null)), [pid]);
+  const { pid, setPid, stamp } = useCurrentProfile();
+  const [year, setYear] = useState(new Date().getFullYear());
+  const { data: z, error, loading } = useLoad(() => (pid ? api.get(`/api/profiles/${pid}/ziwei?year=${year}`) : Promise.resolve(null)), [pid, year, stamp]);
   const [topic, setTopic] = useState('overview');
   const [sel, setSel] = useState<number | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0, top: 0, bot: 0 });
   useEffect(() => setSel(null), [pid]);
   const BR = '子丑寅卯辰巳午未申酉戌亥';
   const huaColor = (h: string) => (h.endsWith('禄') ? c.mu : h.endsWith('权') ? c.gold : h.endsWith('科') ? c.blue : c.red);
-  const Hua = ({ h, pre }: { h: string; pre?: string }) => <Text style={{ fontSize: 9, color: '#fff', backgroundColor: huaColor(h) }}>{pre ? t(pre) : ''}{h.slice(1)}</Text>;
+  const Hua = ({ h, pre }: { h: string; pre?: string }) => <Text style={{ fontSize: 9, color: c.paper, backgroundColor: huaColor(h) }}>{pre ? t(pre) : ''}{h.slice(1)}</Text>;
   // 十二宫方盘：外圈 12 宫，中间 2×2 为命盘信息
   const board = (() => {
     if (!z) return null;
@@ -588,9 +659,11 @@ export function ZiweiScreen() {
   return (
     <Screen title="紫微" sub="紫微斗数">
       <ProfileSelect value={pid} onChange={setPid} />
-      {loading && <Loading />}
+      {!!pid && <View style={styles.row}><Btn small title="‹" onPress={() => setYear((y) => Math.max(1901, y - 1))} /><H style={{ marginBottom: 8, marginRight: 8 }}>{t('流年')} {year}</H><Btn small title="›" onPress={() => setYear((y) => Math.min(2099, y + 1))} />{year !== new Date().getFullYear() && <Btn small title="回到今年" onPress={() => setYear(new Date().getFullYear())} />}</View>}
+      {loading && !z && <Loading />}
       <Err msg={error} />
       {z && <>
+        <PlainSummary kind="ziwei" result={z} insight={z.insight} year={year} title="紫微斗数" />
         {board}
         <View style={{ marginBottom: 8 }}>
           <Btn primary title="就这张命盘自由提问" onPress={() => ask({ kind: 'ziwei', refId: pid, itemKey: 'free', label: '整张紫微盘', value: `${z.juName}，命宫${z.mingBranch}，${z.currentDaxian || ''}`, basis: z.mingSummary, year })} />

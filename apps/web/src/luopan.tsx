@@ -116,7 +116,7 @@ function ZoomStrip({ deg }: { deg: number }) {
   );
 }
 
-export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) => void }) {
+export function Luopan({ deg, onChange, onLive }: { deg: number; onChange: (d: number) => void; onLive?: (on: boolean) => void }) {
   const { t, lang } = useApp();
   // 繁体模式：盘面文字与读数转为繁体（数值不变）
   const [full, setFull] = useState(() => localStorage.getItem('luopanFull') === '1');
@@ -124,6 +124,7 @@ export function Luopan({ deg, onChange }: { deg: number; onChange: (d: number) =
   const rings = useMemo(() => (lang === 'zh-Hant' ? deepTraditional(luopanRings(full)) : luopanRings(full)), [lang, full]);
   const [rotate, setRotate] = useState(() => localStorage.getItem('luopanRotate') === '1');
   const [live, setLive] = useState(false);
+  useEffect(() => { onLive?.(live); }, [live]);
   const [big, setBig] = useState(false);
   const [msg, setMsg] = useState('');
   // 实景罗盘：全屏摄像头 + 刻度带，摄像头所对即为向

@@ -1,6 +1,6 @@
 // 大白话：提问面板顶部的解释卡、页面开头的一句话说明、学堂里的词典。内容全在本机，不需要登录或 AI。
 import React, { useEffect, useMemo, useState } from 'react';
-import { PAGE_PLAIN, PLAIN_LIST, plainFor, plainShareText, plainTerm, type Anchor, type PlainEntry } from '@yijing/client';
+import { PAGE_PLAIN, PLAIN_LIST, plainFor, plainResult, plainResultText, plainShareText, plainTerm, type Anchor, type PlainEntry } from '@yijing/client';
 import { useApp, useTx } from './lib';
 
 /** 分享纯文字：优先系统分享面板，不支持时复制到剪贴板 */
@@ -59,6 +59,55 @@ export function PlainCard({ anchor }: { anchor: Anchor }) {
       <h3><span className="plain-tag">{t('大白话')}</span>{t(e.term)}</h3>
       <PlainBody e={e} label={e === p.main ? anchor.label : undefined} value={e === p.main ? anchor.value : undefined} />
       {!!chips.length && <div className="plain-chips"><span className="small muted">{t('这里还提到')}</span>{chips.map((k) => <button key={k} className="small" onClick={() => setCur(k)}>{t(k)}</button>)}</div>}
+    </section>
+  );
+}
+
+/** 生词：点一下，就在原地展开解释 */
+function PlainTerms({ terms }: { terms: string[] }) {
+  const { t } = useApp();
+  const [open, setOpen] = useState('');
+  const list = terms.filter((k) => plainTerm(k));
+  const e = open ? plainTerm(open) : undefined;
+  if (!list.length) return null;
+  return (
+    <div className="plain-terms no-print">
+      <div className="plain-chips"><span className="small muted">{t('看不懂的词，点一下就有解释：')}</span>{list.map((k) => <button key={k} className="small" aria-expanded={open === k} onClick={() => setOpen(open === k ? '' : k)}>{t(k.replace('（占卜）', ''))}</button>)}</div>
+      {e && <div className="plain-card"><h3>{t(e.term.replace('（占卜）', ''))}</h3><PlainBody e={e} /></div>}
+    </div>
+  );
+}
+
+/** 结果页最上面：把这次的结果用大白话说清楚（与手机端同一套内容）。全在本机算，不联网、不用 AI */
+export function PlainSummary({ kind, result, insight, year, title, anchor }: { kind: string; result: any; insight?: any; year?: number; title: string; anchor?: Anchor }) {
+  const { t, ask } = useApp();
+  const x = useTx();
+  const [note, setNote] = useState('');
+  const p0 = useMemo(() => plainResult(kind, result, t, { insight, year }), [kind, result, insight, year, t]);
+  useEffect(() => setNote(''), [p0]);
+  if (!p0) return null;
+  // 固定句子已由 t 翻好；方案里的原文再按语言转一次
+  const tr = (l: string[]) => l.map((s) => x(s));
+  const p = { ...p0, head: x(p0.head), good: tr(p0.good), care: tr(p0.care), todo: tr(p0.todo) };
+  const secs: [string, string[], string][] = [['好的地方', p.good, 'good'], ['要留意', p.care, 'care'], ['可以这样做', p.todo, 'todo']];
+  const share = async () => {
+    const r = await shareText(t(title), plainResultText(t(title), p, t));
+    setNote(r === 'copied' ? t('已复制，可以直接粘贴给别人') : r === 'failed' ? t('复制失败，请手动选中文字复制') : '');
+  };
+  return (
+    <section className="panel plain-sum" aria-label={t('大白话')}>
+      <p className="small muted plain-sum-top"><span className="plain-tag">{t('大白话')}</span>{t('这次的结果，说白了')}</p>
+      <p className="plain-sum-head">{p.head}</p>
+      <div className="plain-sum-cols">
+        {secs.filter(([, l]) => l.length).map(([k, l, cls]) => <div key={k} className={`plain-sum-${cls}`}><h3>{t(k)}</h3><ul>{l.map((s) => <li key={s}>{s}</li>)}</ul></div>)}
+      </div>
+      <PlainTerms terms={p.terms} />
+      <div className="plain-share no-print">
+        <button onClick={share}>{t('分享给家人')}</button>
+        {anchor && <button onClick={() => ask({ ...anchor, value: anchor.value || p.head })}>{t('继续追问')}</button>}
+        <span className="small muted" role="status">{note}</span>
+      </div>
+      <p className="small muted plain-sum-foot">{t('传统文化说法，仅供参考')}</p>
     </section>
   );
 }

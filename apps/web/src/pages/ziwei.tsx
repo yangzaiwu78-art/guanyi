@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Ask, ErrorText, NeedProfile, Page, ProfilePicker, Reading, Spinner, TxNote, api, go, useApp, useLoad, useRoute, useTx } from '../lib';
 import { InsightView } from '../insight';
+import { PlainSummary } from '../plain';
 
 // 十二宫在方盘上的位置（行、列），中间 2×2 为命盘信息
 const CELL: Record<string, [number, number]> = { 巳: [1, 1], 午: [1, 2], 未: [1, 3], 申: [1, 4], 辰: [2, 1], 酉: [2, 4], 卯: [3, 1], 戌: [3, 4], 寅: [4, 1], 丑: [4, 2], 子: [4, 3], 亥: [4, 4] };
@@ -61,6 +62,7 @@ export function ZiweiPage() {
       <ErrorText msg={error} />
       {z && (
         <>
+          <PlainSummary kind="ziwei" result={z} insight={z.insight} year={year} title="紫微斗数" anchor={A('free', '整张紫微盘')} />
           <div className="zw-board" role="table" aria-label={t('紫微斗数命盘')}>
             {z.palaces.map((p: any) => {
               const selP = z.palaces[selB];

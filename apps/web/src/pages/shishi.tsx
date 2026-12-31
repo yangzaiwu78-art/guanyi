@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Ask, ErrorText, Page, Reading, Spinner, TxNote, api, go, useApp, useLoad, useRoute, useTx } from '../lib';
 import { InsightView } from '../insight';
+import { PlainSummary } from '../plain';
 
 const GRID = [4, 9, 2, 3, 5, 7, 8, 1, 6]; // 上南下北：巽离坤 / 震中兑 / 艮坎乾
 const nowLocal = () => { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
@@ -58,6 +59,7 @@ function ShishiResult({ id }: { id: string }) {
     <Page title="三式" sub={data.kind === 'qimen' ? t('奇门遁甲') : t('大六壬')}>
       <p className="lead">{r.question ? `${t('所问')}：${r.question}` : t('未填写所问之事')}</p>
       <TxNote />
+      <PlainSummary kind={data.kind} result={r} insight={data.insight} title={data.kind === 'qimen' ? '奇门遁甲' : '大六壬'} anchor={A('free', data.kind === 'qimen' ? '奇门遁甲' : '大六壬')} />
       {data.kind === 'qimen' ? (
         <>
           <p className="small muted">{r.time} · {r.ganzhi.day}{t('日')} {r.ganzhi.hour}{t('时')} · {x(r.juName)} · {t('旬首')} {r.xunShou} · {t('值符')} {r.zhiFu} · {t('值使')} {r.zhiShi} · {t('旬空')} {r.kongwang.join('')} · {t('马星')} {r.horse}</p>

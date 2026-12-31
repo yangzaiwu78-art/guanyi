@@ -43,12 +43,13 @@ export function validateBirth(b: any): Omit<BirthInput, 'gender'> {
   if (!b || typeof b !== 'object') throw new AppError(400, '请填写出生信息');
   const y = Number(b.year), m = Number(b.month), d = Number(b.day);
   if (!(y >= 1901 && y <= 2099)) throw new AppError(400, '出生年份需在 1901–2099 之间');
-  if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) throw new AppError(400, '出生日期无效');
+  if (![y, m, d].every(Number.isInteger) || !(m >= 1 && m <= 12) || !(d >= 1 && d <= (b.calendar === 'lunar' ? 30 : new Date(Date.UTC(y, m, 0)).getUTCDate()))) throw new AppError(400, '出生日期无效');
   const sc = b.shichen === undefined || b.shichen === null || b.shichen === '' ? undefined : Number(b.shichen);
   if (sc !== undefined && !(Number.isInteger(sc) && sc >= 0 && sc <= 12)) throw new AppError(400, '时段无效');
   const hourUnknown = sc === undefined && (!!b.hourUnknown || b.hour === undefined || b.hour === null || b.hour === '');
   const hour = hourUnknown || sc !== undefined ? undefined : Number(b.hour);
-  if (!hourUnknown && sc === undefined && !(hour! >= 0 && hour! <= 23)) throw new AppError(400, '出生时间无效');
+  const minute = Number(b.minute || 0);
+  if (!hourUnknown && sc === undefined && !(hour! >= 0 && hour! <= 23 && minute >= 0 && minute <= 59)) throw new AppError(400, '出生时间无效');
   const lon = b.longitude === undefined || b.longitude === null || b.longitude === '' ? undefined : Number(b.longitude);
   if (lon !== undefined && !(lon >= -180 && lon <= 180)) throw new AppError(400, '经度无效');
   if (b.timezone) {

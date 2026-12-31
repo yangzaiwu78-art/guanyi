@@ -2,6 +2,7 @@ import { ALL_HEXAGRAMS } from '@yijing/engine';
 import React, { useState } from 'react';
 import { Ask, ErrorText, Page, Reading, Spinner, TxNote, api, go, useApp, useLoad, useRoute, useTx } from '../lib';
 import { InsightView } from '../insight';
+import { PlainSummary } from '../plain';
 
 export function Hexagram({ lines, moving = [], size = 96 }: { lines: number[]; moving?: number[]; size?: number }) {
   const h = size, w = size * 0.9, gap = h / 6;
@@ -158,6 +159,7 @@ function DivineRecord({ id }: { id: string }) {
   return (
     <Page title="卦象" sub={data.kind === 'liuyao' ? '六爻' : '梅花易数'}>
       <p className="lead">{data.input?.question ? `${t('所问')}：${data.input.question}` : t('未填写所问之事')}</p>
+      <PlainSummary kind={data.kind} result={r} insight={data.insight} title={data.kind === 'liuyao' ? '六爻' : '梅花易数'} anchor={{ kind: data.kind, refId: id, itemKey: 'free', label: '整个卦' }} />
       {data.kind === 'liuyao' ? <LiuyaoView r={r} id={id} /> : <MeihuaView r={r} id={id} />}
       <InsightView insight={data.insight} mk={(itemKey, label, value, basis) => ({ kind: data.kind, refId: id, itemKey, label, value, basis })} />
       <section className="panel small">

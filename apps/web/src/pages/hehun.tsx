@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Ask, ErrorText, NeedProfile, Page, ProfilePicker, Reading, Spinner, api, go, useApp, useLoad, useRoute } from '../lib';
 import { InsightView } from '../insight';
+import { PlainSummary } from '../plain';
 
 const MODES: [string, string, string][] = [
   ['auto', '自动', '一男一女按合婚，其余按伴侣配对'],
@@ -45,6 +46,7 @@ export function HehunPage() {
       {r && (
         <>
           <h2>{rec.data.title}</h2>
+          <PlainSummary kind="hehun" result={r} insight={rec.data.insight} title="合婚" anchor={A('free', '合婚')} />
           <section className="panel">
             <p style={{ fontFamily: 'var(--serif)', fontSize: '1.5rem', margin: 0 }}>{r.total}<span className="small muted"> / 100 · {r.level}</span><Ask anchor={A('total', `${modeLabel}总评`, `${r.total}分，${r.level}`)} /></p>
             {r.persons && <p className="small muted">{r.persons.map((p: any) => `${p.name} ${p.pillars.join(' ')}`).join(' · ')}</p>}

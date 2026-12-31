@@ -42,7 +42,7 @@ export function XuetangScreen({ navigation, route }: any) {
   const num = Number(route?.params?.num) || 0;
   const hx = useLoad(() => api.get('/api/xuetang/hexagrams'), []);
   const tg = useLoad(() => api.get('/api/xuetang/trigrams'), []);
-  const [dict, setDict] = useState(false);
+  const [dict, setDict] = useState(!!route?.params?.dict);
   const [q, setQ] = useState('');
   const list = useMemo(() => (hx.data || []).filter((h: any) => !q || h.name.includes(q) || h.fullName.includes(q) || String(h.number) === q.trim()), [hx.data, q]);
   const cur = (hx.data || []).find((h: any) => h.number === num);

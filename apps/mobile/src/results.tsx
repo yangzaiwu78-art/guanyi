@@ -1,7 +1,7 @@
 // 手机端：各类测算的结果区。功能页与「我的记录」共用，保证历史记录里也能看到完整结果。
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { Ask, Card, H, P, PdfBar, Reading, SERIF, TxNote, styles, useApp, useTx } from './core';
+import { Ask, Card, H, P, PdfBar, PlainSummary, Reading, SERIF, TxNote, styles, useApp, useTx } from './core';
 import { InsightCards } from './insight';
 import { NameReportM } from './namereport';
 import { YinPhotoWallM } from './yinphotos';
@@ -10,11 +10,15 @@ import { FangweiTabs } from './fangwei';
 type Rec = { id: string; result: any; insight?: any; input?: any };
 const Pdf = ({ kind, rec, year }: { kind: string; rec: Rec; year?: number }) => <PdfBar refId={rec.id} report={{ kind, result: rec.result, insight: rec.insight, input: rec.input, year }} />;
 
+/** 结果页最上面的大白话总结 */
+const Plain = ({ kind, rec, title, year }: { kind: string; rec: Rec; title: string; year?: number }) => <PlainSummary kind={kind} result={rec.result} insight={rec.insight} year={year} title={title} anchor={{ kind, refId: rec.id, itemKey: 'free', label: title } as any} />;
+
 export function HehunBody({ rec }: { rec: Rec }) {
   const { c, t } = useApp();
   const r = rec.result;
   return (
     <>
+      <Plain kind="hehun" rec={rec} title="合婚" />
       <Pdf kind="hehun" rec={rec} />
       <Card>
         <View style={styles.row}><Text style={{ fontFamily: SERIF, fontSize: 28 }}>{r.total}</Text><P soft> / 100 · {r.level}</P><Ask anchor={{ kind: 'hehun', refId: rec.id, itemKey: 'total', label: '合婚总评', value: `${r.total}分，${r.level}` }} /></View>
@@ -40,6 +44,7 @@ export function NamingBody({ rec }: { rec: Rec }) {
   const r = rec.result;
   return (
     <>
+      <Plain kind="naming" rec={rec} title="起名" />
       <Pdf kind="naming" rec={rec} />
       <P small soft>{r.yongshen.summary}</P>
       {r.current && <><H>{t('现名测评')}</H><NameReportM r={r.current} refId={rec.id} /></>}
@@ -69,6 +74,7 @@ export function FengshuiBody({ rec }: { rec: Rec }) {
   const r = rec.result;
   return (
     <>
+      <Plain kind="fengshui" rec={rec} title="阳宅风水" year={Number(rec.input?.year) || undefined} />
       <Pdf kind="fengshui" rec={rec} year={rec.input?.year} />
       <Card>
         <H>{r.bazhai.houseGua} · {r.flyingStars.periodName} · {r.flyingStars.pattern}</H>
@@ -94,6 +100,7 @@ export function XiangBody({ rec }: { rec: Rec }) {
   const r = rec.result;
   return (
     <>
+      <Plain kind="xiangxue" rec={rec} title="相学" />
       <Pdf kind="xiangxue" rec={rec} />
       <Card>{r.items.map((i: any) => <View key={i.key} style={[styles.row, { marginBottom: 6 }]}><P small style={{ flex: 1 }}><Text style={{ fontWeight: '700' }}>{i.label}（{i.value}）</Text>{i.reading}</P><Ask anchor={{ kind: 'xiangxue', refId: rec.id, itemKey: i.key, label: `${i.label}：${i.value}`, value: i.reading }} /></View>)}<P small soft>{r.disclaimer}</P></Card>
       <InsightCards insight={rec.insight} mk={(itemKey, label, value, basis) => ({ kind: 'xiangxue', refId: rec.id, itemKey, label, value, basis })} title="优势与需留意" />
@@ -110,11 +117,12 @@ export function ShishiBody({ rec, kind }: { rec: Rec; kind: string }) {
   const mk = (itemKey: string, label: string, value?: string, basis?: string) => ({ kind, refId: rec.id, itemKey, label, value, basis });
   return (
     <>
+      <Plain kind={kind} rec={rec} title={kind === 'qimen' ? '奇门遁甲' : '大六壬'} />
       <Pdf kind={kind} rec={rec} />
       {kind === 'qimen' && (
         <Card>
           <TxNote />
-          <P small soft>{r.ganzhi.day}{t('日')} {r.ganzhi.hour}{t('时')} · {x(r.juName)} · {t('值符')}{r.zhiFu} · {t('值使')}{r.zhiShi}</P>
+          <P small soft>{r.time} · {r.ganzhi.day}{t('日')} {r.ganzhi.hour}{t('时')} · {x(r.juName)} · {t('值符')}{r.zhiFu} · {t('值使')}{r.zhiShi}</P>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderColor: c.line }}>
             {GRID.map((pn) => {
               const p = r.palaces.find((z: any) => z.palace === pn);
@@ -137,7 +145,7 @@ export function ShishiBody({ rec, kind }: { rec: Rec; kind: string }) {
       {kind === 'liuren' && (
         <Card>
           <TxNote />
-          <P small soft>{r.dayGz}{t('日')} {r.hourGz}{t('时')} · {t('月将')}{r.yueJiang.branch} · {t(r.method)}</P>
+          <P small soft>{r.time} · {r.dayGz}{t('日')} {r.hourGz}{t('时')} · {t('月将')}{r.yueJiang.branch} · {t(r.method)}</P>
           <View style={[styles.row, { justifyContent: 'space-around', marginVertical: 6 }]}>
             {[...r.ke].reverse().map((k: any) => <View key={k.index} style={{ alignItems: 'center' }}><Text style={{ fontFamily: SERIF, fontSize: 18, color: c.ink }}>{k.upperName}</Text><Text style={{ fontFamily: SERIF, fontSize: 18, color: c.soft }}>{k.lowerLabel}</Text></View>)}
           </View>
@@ -156,6 +164,7 @@ export function HaomaBody({ rec }: { rec: Rec }) {
   const r = rec.result;
   return (
     <>
+      <Plain kind="haoma" rec={rec} title="号码吉凶" />
       <Pdf kind="haoma" rec={rec} />
       <Card>
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
@@ -183,6 +192,7 @@ export function YinzhaiBody({ rec, navigation }: { rec: Rec; navigation: any }) 
   const r = rec.result;
   return (
     <>
+      <Plain kind="yinzhai" rec={rec} title="阴宅风水" />
       <Pdf kind="yinzhai" rec={rec} />
       <Card>
         <H>{t('坐')}{r.sitting.name}{t('向')}{r.facing.name} · {r.ju ? `${t(r.ju)}${t('局')}` : t('未定局')} · {r.flyingStars.periodName} {t(r.flyingStars.pattern)}</H>

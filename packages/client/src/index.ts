@@ -6,5 +6,7 @@ export * from './ics';
 export * from './places';
 export * from './icons';
 export * from './plain';
+export * from './plain-result';
 export * from './report';
 export * from './ziwei-html';
+export * from './clock';

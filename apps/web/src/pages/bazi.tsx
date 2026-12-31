@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Ask, El, ErrorText, TxNote, downloadIcs, useTx, NeedProfile, Page, ProfilePicker, Reading, Scores, Spinner, api, go, shareCard, useApp, useLoad, useRoute } from '../lib';
 import { InsightView } from '../insight';
+import { PlainSummary } from '../plain';
 import { BirthCheck, RemedyPanel } from '../precision';
 
 export function BaziPage() {
@@ -77,6 +78,7 @@ function Chart({ data, id, pro, year, setYear }: { data: any; id: string; pro: b
 
   return (
     <>
+      <PlainSummary kind="bazi" result={data} insight={data.insight} year={year} title="八字命盘" anchor={A('free', '整张命盘')} />
       <section className="panel small">
         <p style={{ margin: 0 }}>
           {t('公历')} {c.solar.text}{c.trueSolar && <> · {t('真太阳时')} {c.trueSolar.text}<span className="muted">（{t('经度差')} {c.trueSolar.longitudeCorrection} {t('分')}，{t('均时差')} {c.trueSolar.equationOfTime} {t('分')}）</span></>}
